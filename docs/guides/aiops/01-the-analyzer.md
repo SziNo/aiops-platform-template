@@ -97,10 +97,10 @@ hand proves that every signal is read, not that the rules are good: that is meas
 
 ## When it fails
 
-| Symptom                                       | Cause, fix                                                                           |
-| --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `no snapshots under ...`                      | the layout is `<collection>/<set>/<incident>/incident.json`; `-in` is the collection |
-| `format 2, this analyzer reads format 1`      | a snapshot from a newer writer: update the analyzer                                  |
-| `a log line needs a timestamp and a service`  | the app's logs are not JSON with these two fields (the app contract)                 |
-| every answer blames the first alert's service | no traces and no error logs in the snapshots: the rules have nothing else to go on   |
-| `go: downloading go1.27...` on `go run`       | the local Go is older; it fetches the version `go.mod` names (needs network once)    |
+| Symptom                                       | Cause, fix                                                                                                          |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `no snapshots under ...`                      | the layout is `<collection>/<set>/<incident>/incident.json`; `-in` is the collection                                |
+| `format 2, this analyzer reads format 1`      | a snapshot from a newer writer: update the analyzer                                                                 |
+| `a log line needs a timestamp and a service`  | the snapshot's writer must give every log line both; the live analyzer takes the service from the pod's labels (P5) |
+| every answer blames the first alert's service | no traces and no error logs in the snapshots: the rules have nothing else to go on                                  |
+| `go: downloading go1.27...` on `go run`       | the local Go is older; it fetches the version `go.mod` names (needs network once)                                   |

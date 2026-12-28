@@ -150,18 +150,23 @@ Everything behind one switch, as observability and GitOps are:
   pattern).
 - **Alertmanager:** a receiver and a route to the analyzer's webhook.
 - `cost-estimate.sh`: Tempo's volume and the analyzer's pod.
+- **Zero-code telemetry,** so that an app needs no change: the zero-code tracer (below), Tempo's span metrics and
+  service graph, general alert rules on them per service (error rate, latency), and Alloy's log processing for
+  non-JSON logs.
 
 ## The app contract
 
-What an application must do to be analyzed (the README's "Onboarding an application" turns this into steps):
+**The application gives as little as possible, the platform does as much as it can.** The required part is one line:
+the app is deployed as a folder under `k8s/apps/<app>/`. Everything else is either done by the platform, or an
+optional extra that makes the diagnosis better ([how-to-use.md](how-to-use.md)):
 
-| The app provides                                                             | The platform finds on its own                               |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| the OpenTelemetry SDK, traces to the platform's OTLP address                 | who calls whom (the service graph)                          |
-| a `service.name` per service, the same in traces, logs and metrics           | which pods, nodes and zones a service runs on               |
-| JSON logs on stdout, with the trace id                                       | what changed: Argo CD syncs, rollouts, restarts, OOMKills   |
-| Prometheus metrics and a PodMonitor, in its `k8s/apps/<app>/` folder         | Kubernetes-level trouble: CrashLoop, Pending, drained nodes |
-| its alert rules (PrometheusRule) and a runbook per alert, in the same folder | the time window and the neighbours of every alert           |
+| The platform does it, for every app                                                        | The app may add                                      |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| logs: Alloy collects stdout; JSON read by field, other formats as well as it can           | JSON logs with `service`, `level`, `trace_id`        |
+| traces: zero-code instrumentation (the OpenTelemetry Operator, or Grafana Beyla with eBPF) | the OpenTelemetry SDK: database, queue and own spans |
+| request rate, errors, latency per service: Tempo's metrics-generator                       | its own `/metrics` and a PodMonitor                  |
+| general alerts on those, per service                                                       | its own alert rules, for what only it knows          |
+| who calls whom (the service graph); what changed (Argo CD, rollouts); Kubernetes trouble   | a runbook per alert                                  |
 
 ## Decisions
 
@@ -200,3 +205,13 @@ separate repository with its own plan, made from this one the way projects are m
 - How many candidates the model gets (top 3? top 5?): measured in P3, against the cost.
 - Tempo's storage: a volume (simple, lost at teardown, like Loki's) or S3 (survives, costs a bucket). A volume fits a
   lab that is torn down after every test.
+- **The zero-code tracer:** the OpenTelemetry Operator (an agent injected into the pod by an annotation: Java, .NET,
+  Node.js, Python; Go with eBPF; real spans inside the app) or Grafana Beyla (eBPF on the node: any language, no
+  change at all, but only what crosses the network: HTTP, gRPC, some databases). Decided in P4; maybe both.
+- **The general alerts:** which thresholds work for any service (a jump against its own baseline rather than a fixed
+  number), without flooding a quiet service with alerts.
+- **Where the recorded test incidents come from:** hand-written examples prove that the files are read, not that the
+  rules are good. A real measurement needs recorded collections with known causes: one exported by a project in the
+  platform's formats, and a public research benchmark of several microservice demo apps (for example RCAEval), to
+  show that the analyzer works on applications it was never tuned on. Tuning on a single collection risks fitting
+  the analyzer to one application.

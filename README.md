@@ -36,20 +36,20 @@ Logs are treated as data, never as instructions; secrets, e-mail addresses and I
 anything; one call per incident, with a budget. The details and the decisions:
 [docs/aiops/design.md](docs/aiops/design.md).
 
-## Onboarding an application (planned)
+## How to use it
 
-An application is analyzed when it does five things; the platform finds the rest on its own.
+**The application gives as little as possible, the platform does as much as it can.** Two independent uses:
 
-| The app provides                                                     | The platform finds on its own                               |
-| -------------------------------------------------------------------- | ----------------------------------------------------------- |
-| the OpenTelemetry SDK, traces to the platform's OTLP address         | who calls whom (the service graph)                          |
-| a `service.name` per service, the same in traces, logs and metrics   | which pods, nodes and zones a service runs on               |
-| JSON logs on stdout, with the trace id                               | what changed: Argo CD syncs, rollouts, restarts, OOMKills   |
-| Prometheus metrics and a PodMonitor, in its `k8s/apps/<app>/` folder | Kubernetes-level trouble: CrashLoop, Pending, drained nodes |
-| its alert rules and a runbook per alert, in the same folder          | the time window and the neighbours of every alert           |
+- **Have an application's incidents analyzed:** deploy it as a folder under `k8s/apps/<app>/`. The platform collects
+  its logs, traces it with zero-code instrumentation, derives its request rate, errors and latency, discovers who calls
+  whom, alerts on it in general terms, and watches Kubernetes and Argo CD for what changed _(planned, P4-P5)_. JSON
+  logs, the OpenTelemetry SDK, the app's own alerts and runbooks are optional extras that make the diagnosis better.
+- **Measure how well it is analyzed (optional, a quality check):** provide incidents with known causes (a snapshot
+  and a `truth.json` each, in the platform's formats), and run `replay` and `score`. This works today.
 
-The step-by-step version (the folder, the merge, how to see that the analyzer covers the app, and how to cause an
-alert once to check it) comes with phase P5.
+The full guide, with what the platform does, what the app may add, where to keep the files and how to run it:
+**[docs/aiops/how-to-use.md](docs/aiops/how-to-use.md)**. The file formats: [docs/aiops/formats.md](docs/aiops/formats.md).
+Examples to copy: [examples/incidents](examples/incidents).
 
 ## How it is tested
 
@@ -72,24 +72,6 @@ alert once to check it) comes with phase P5.
 | P6    | the example workloads under `k8s/examples`                                                           |                                             |
 | P7    | the live test, the holdout score, done                                                               |                                             |
 
-## Testing the analyzer with your own incidents
-
-The analyzer can be scored on any project's incidents. The project provides, for each incident:
-
-- **a snapshot:** what the platform knew around it (alerts, changes, metrics, logs, traces);
-- **a truth file:** what really happened (the causes, the role of each alert, which deploy was guilty, or "no incident").
-
-Both in the platform's formats, in one folder per incident, the incidents split into `dev` (to work with) and
-`holdout` (scored once). The formats, the folder layout, where to keep the files, and how the score works:
-**[docs/aiops/formats.md](docs/aiops/formats.md)**. Working examples to copy:
-**[examples/incidents](examples/incidents)** (a made-up shop: a bad release, and a quiet window).
-
-```bash
-cd apps/analyzer
-go run ./cmd/analyzer replay -in <collection> -set dev -out answers
-go run ./cmd/analyzer score -in <collection> -set dev -answers answers
-```
-
 ## Projects built on this platform
 
 None yet. The first one comes after P7: a separate repository with its own
@@ -100,7 +82,7 @@ plan, made from this one the way the earlier projects were made from the templat
 ```text
 apps/analyzer/      the analyzer (Go): the pipeline, replay and score, later the webhook and the collectors
 examples/incidents/ example snapshots with their truth, in the platform's formats (a made-up shop)
-docs/aiops/         this project: the design, the file formats, the notes, the check questions
+docs/aiops/         this project: how to use it, the design, the file formats, the notes, the check questions
 terraform/          the platform's roots, from the template (P4 adds the AIOps parts)
 k8s/                the applications' manifests (Argo CD) and the examples (P6 adds the test workloads)
 scripts/            the lifecycle scripts, from the template
