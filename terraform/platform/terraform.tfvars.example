@@ -72,3 +72,23 @@ gitops = {
   # the project's Terraform installs the External Secrets operator. Optional, default [].
   extra_denied_namespaces = []
 }
+
+# ---------- AIOps layer (phase P4, this template's own) ----------
+# true: Tempo (traces, and request / error / latency metrics made from them), Beyla (traces with no change in the
+# app, eBPF on the app nodes), general alerts per service (namespace aiops). Needs enable_observability = true.
+enable_aiops = false
+
+# helm search repo grafana-community/tempo | grafana/beyla
+aiops = {
+  tempo_chart_version   = "3.2.2"
+  beyla_chart_version   = "1.16.22"
+  trace_retention_hours = 24 # traces older than this are deleted (the metrics made from them stay in Prometheus)
+  tempo_volume_gi       = 10 # gp3 EBS volume of Tempo
+  alerts = {
+    error_ratio             = 0.05 # 5 % of a service's requests failing ...
+    latency_p95_seconds     = 0.5  # ... or its p95 above 0.5 s ...
+    latency_jump            = 2    # ... and twice its own last hour ...
+    min_requests_per_second = 0.1  # ... with at least one request every 10 seconds ...
+    for_duration            = "5m" # ... for 5 minutes
+  }
+}

@@ -1,0 +1,7 @@
+# Every value comes from Terraform (modules/aiops/alerts.tf). Empty here on purpose: the template uses `required`,
+# so a missing value fails the install with a clear message instead of an alert that never fires.
+errorRatio: ""
+latencyP95Seconds: ""
+latencyJump: ""
+minRequestsPerSecond: ""
+forDuration: ""

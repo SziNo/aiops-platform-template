@@ -1,0 +1,91 @@
+# Unit tests of the general alerts (promtool test rules), run by CI (analyzer-ci.yml, alert-rules):
+# the chart is rendered with charts/aiops-alerts/ci/test-values.yaml (errors 5 %, p95 0.5 s, 2 times the last hour,
+# at least 0.1 request per second, for 5 minutes), then its rule groups are tested against made-up span metrics.
+# Locally: see docs/guides/aiops/03-traces-and-general-alerts.md, "Check it".
+rule_files:
+  - rules.yaml
+
+evaluation_interval: 30s
+
+tests:
+  # ---------- Errors ----------
+  - interval: 30s
+    input_series:
+      # shop/cart: 1 good request a second all along; from minute 10, 0.2 failing ones a second as well (17 %)
+      - series: 'traces_spanmetrics_calls_total{service="cart",k8s_namespace_name="shop",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_UNSET"}'
+        values: "0+30x80"
+      - series: 'traces_spanmetrics_calls_total{service="cart",k8s_namespace_name="shop",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}'
+        values: "0+0x20 0+6x60"
+      # shop/quiet: one request every 20 seconds, half of them failing: under the traffic floor, no alert
+      - series: 'traces_spanmetrics_calls_total{service="quiet",k8s_namespace_name="shop",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_UNSET"}'
+        values: "0+0.75x80"
+      - series: 'traces_spanmetrics_calls_total{service="quiet",k8s_namespace_name="shop",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}'
+        values: "0+0.75x80"
+      # A CLIENT span of cart (its call to another service) failing: not cart's own answer, so not counted
+      - series: 'traces_spanmetrics_calls_total{service="cart",k8s_namespace_name="shop",span_kind="SPAN_KIND_CLIENT",status_code="STATUS_CODE_ERROR"}'
+        values: "0+300x80"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: AIOpsServiceErrors
+        exp_alerts: [] # no errors yet
+      - eval_time: 25m
+        alertname: AIOpsServiceErrors
+        exp_alerts:
+          - exp_labels:
+              service: cart
+              k8s_namespace_name: shop
+              severity: warning
+              source: aiops-general
+            exp_annotations:
+              summary: "cart: 16.67% of the requests fail"
+              description: "More than 0.05 of the server requests of cart (shop) ended with an error for 5m."
+
+  # ---------- Latency ----------
+  # Buckets: le 0.1 s, 1 s, +Inf; 1 request a second.
+  #   shop/api:    under 0.1 s for 70 minutes (p95 about 0.095 s), then between 0.1 and 1 s (p95 about 0.955 s)
+  #   shop/report: always between 0.1 and 1 s (p95 about 0.955 s): slow, but slow as always
+  - interval: 30s
+    input_series:
+      - series: 'traces_spanmetrics_calls_total{service="api",k8s_namespace_name="shop",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_UNSET"}'
+        values: "0+30x200"
+      - series: 'traces_spanmetrics_latency_bucket{service="api",k8s_namespace_name="shop",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_UNSET",le="0.1"}'
+        values: "0+30x140 4200+0x60"
+      - series: 'traces_spanmetrics_latency_bucket{service="api",k8s_namespace_name="shop",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_UNSET",le="1"}'
+        values: "0+30x200"
+      - series: 'traces_spanmetrics_latency_bucket{service="api",k8s_namespace_name="shop",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_UNSET",le="+Inf"}'
+        values: "0+30x200"
+      - series: 'traces_spanmetrics_calls_total{service="report",k8s_namespace_name="shop",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_UNSET"}'
+        values: "0+30x200"
+      - series: 'traces_spanmetrics_latency_bucket{service="report",k8s_namespace_name="shop",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_UNSET",le="0.1"}'
+        values: "0+0x200"
+      - series: 'traces_spanmetrics_latency_bucket{service="report",k8s_namespace_name="shop",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_UNSET",le="1"}'
+        values: "0+30x200"
+      - series: 'traces_spanmetrics_latency_bucket{service="report",k8s_namespace_name="shop",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_UNSET",le="+Inf"}'
+        values: "0+30x200"
+    alert_rule_test:
+      # Minute 9: nothing 10 minutes back yet (a new cluster or a new service), so the floor alone judges: report
+      # fires, slow from its start. From minute 10 it has a past to compare with, and it is as slow as in its past.
+      - eval_time: 9m
+        alertname: AIOpsServiceSlow
+        exp_alerts:
+          - exp_labels:
+              service: report
+              k8s_namespace_name: shop
+              severity: warning
+              source: aiops-general
+            exp_annotations:
+              summary: "report: p95 latency 955ms"
+              description: "The 95th percentile of the server requests of report (shop) is above 0.5s and 2 times its last hour, for 5m."
+      # Minute 90: api became ten times slower than its last hour: it fires. report is as slow as in its last
+      # hour: it does not.
+      - eval_time: 90m
+        alertname: AIOpsServiceSlow
+        exp_alerts:
+          - exp_labels:
+              service: api
+              k8s_namespace_name: shop
+              severity: warning
+              source: aiops-general
+            exp_annotations:
+              summary: "api: p95 latency 955ms"
+              description: "The 95th percentile of the server requests of api (shop) is above 0.5s and 2 times its last hour, for 5m."

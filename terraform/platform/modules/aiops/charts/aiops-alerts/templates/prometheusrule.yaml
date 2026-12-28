@@ -1,0 +1,71 @@
+{{- /*
+The general alerts: they work for any service the platform traces, with no rule written for the app.
+The span metrics come from Tempo's metrics-generator (labels: service, span_kind, status_code, k8s_namespace_name).
+Only SERVER spans count: what a service answered, not what it asked others (that is the callee's own SERVER span).
+*/ -}}
+{{- $errorRatio := required "errorRatio is required" .Values.errorRatio }}
+{{- $latency := required "latencyP95Seconds is required" .Values.latencyP95Seconds }}
+{{- $jump := required "latencyJump is required" .Values.latencyJump }}
+{{- $minRps := required "minRequestsPerSecond is required" .Values.minRequestsPerSecond }}
+{{- $for := required "forDuration is required" .Values.forDuration }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: aiops-general
+  labels:
+    app.kubernetes.io/part-of: aiops
+spec:
+  groups:
+    # Recorded once, read by the alerts, Grafana and the analyzer: the same numbers everywhere
+    - name: aiops-service-red
+      interval: 30s
+      rules:
+        - record: aiops:service_requests:rate5m
+          expr: sum by (service, k8s_namespace_name) (rate(traces_spanmetrics_calls_total{span_kind="SPAN_KIND_SERVER"}[5m]))
+        - record: aiops:service_errors:rate5m
+          expr: sum by (service, k8s_namespace_name) (rate(traces_spanmetrics_calls_total{span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m]))
+        - record: aiops:service_error_ratio:rate5m
+          expr: aiops:service_errors:rate5m / aiops:service_requests:rate5m
+        - record: aiops:service_latency_p95:5m
+          expr: histogram_quantile(0.95, sum by (service, k8s_namespace_name, le) (rate(traces_spanmetrics_latency_bucket{span_kind="SPAN_KIND_SERVER"}[5m])))
+
+    - name: aiops-service-alerts
+      rules:
+        # Errors: a fixed share. 5 % failing requests is bad for any service, whatever it did yesterday.
+        # The traffic floor keeps a quiet service (one failed request out of three) from paging anyone.
+        - alert: AIOpsServiceErrors
+          expr: |
+            aiops:service_error_ratio:rate5m > {{ $errorRatio }}
+            and on (service, k8s_namespace_name)
+            aiops:service_requests:rate5m > {{ $minRps }}
+          for: {{ $for }}
+          labels:
+            severity: warning
+            source: aiops-general
+          annotations:
+            summary: '{{ "{{" }} $labels.service {{ "}}" }}: {{ "{{" }} $value | humanizePercentage {{ "}}" }} of the requests fail'
+            description: 'More than {{ $errorRatio }} of the server requests of {{ "{{" }} $labels.service {{ "}}" }} ({{ "{{" }} $labels.k8s_namespace_name {{ "}}" }}) ended with an error for {{ $for }}.'
+
+        # Latency: slow against a fixed floor AND against the service's own last hour (10 minutes back, so a slowdown
+        # that just began is not its own baseline), so a service that is always slow (a report endpoint) does not fire
+        # all day. A service with nothing 10 minutes back (a new cluster, a new service) is judged by the floor alone.
+        - alert: AIOpsServiceSlow
+          expr: |
+            (
+              aiops:service_latency_p95:5m > {{ $latency }}
+              and on (service, k8s_namespace_name)
+              aiops:service_requests:rate5m > {{ $minRps }}
+            )
+            and on (service, k8s_namespace_name)
+            (
+              aiops:service_latency_p95:5m > {{ $jump }} * avg_over_time(aiops:service_latency_p95:5m[1h] offset 10m)
+              or
+              (aiops:service_latency_p95:5m unless on (service, k8s_namespace_name) avg_over_time(aiops:service_latency_p95:5m[1h] offset 10m))
+            )
+          for: {{ $for }}
+          labels:
+            severity: warning
+            source: aiops-general
+          annotations:
+            summary: '{{ "{{" }} $labels.service {{ "}}" }}: p95 latency {{ "{{" }} $value | humanizeDuration {{ "}}" }}'
+            description: 'The 95th percentile of the server requests of {{ "{{" }} $labels.service {{ "}}" }} ({{ "{{" }} $labels.k8s_namespace_name {{ "}}" }}) is above {{ $latency }}s and {{ $jump }} times its last hour, for {{ $for }}.'

@@ -146,3 +146,40 @@ before the first alert is guilty when the cause is a release or a setting. Rules
 free; asking the model would only add tokens and room for error.
 
 </details>
+
+## 5. Traces and general alerts
+
+**5.1** A Go service and a Python service, neither with any tracing code, call each other. How does the platform
+know that one calls the other?
+
+<details><summary>Answer</summary>
+
+Beyla, on the node, sees both processes' HTTP traffic in the kernel and makes a span for each request and each call.
+With context propagation it writes the trace id into the outgoing request, so the callee's span joins the caller's
+trace. Tempo's metrics-generator then sees a CLIENT span and a SERVER span of the same trace in two services, and
+counts that edge in `traces_service_graph_request_total`.
+
+</details>
+
+**5.2** Why does `AIOpsServiceErrors` use a fixed share while `AIOpsServiceSlow` also compares the service with its
+own last hour?
+
+<details><summary>Answer</summary>
+
+Failing requests are bad for any service, whatever it did yesterday: a baseline would make a constantly failing
+service look normal. Latency differs by nature between services (a report endpoint takes a second, a cache lookup a
+few milliseconds), so a fixed number alone would either fire all day for the slow ones or never for the fast ones.
+The floor keeps tiny jumps quiet, the comparison keeps the naturally slow ones quiet.
+
+</details>
+
+**5.3** An app uses the OpenTelemetry SDK. What must it do so that it is not traced twice, and why does it still
+get the general alerts?
+
+<details><summary>Answer</summary>
+
+It labels its pods `aiops.platform/tracing: sdk`, so Beyla skips them, and sends its spans to Tempo itself. The
+general alerts work on Tempo's span metrics, which are made from every span Tempo receives, whoever sent it: the
+same metric names for an SDK app as for one Beyla traces.
+
+</details>

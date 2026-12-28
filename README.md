@@ -42,7 +42,7 @@ anything; one call per incident, with a budget. The details and the decisions:
 
 - **Have an application's incidents analyzed:** deploy it as a folder under `k8s/apps/<app>/`. The platform collects
   its logs, traces it with zero-code instrumentation, derives its request rate, errors and latency, discovers who calls
-  whom, alerts on it in general terms, and watches Kubernetes and Argo CD for what changed _(planned, P4-P5)_. JSON
+  whom, alerts on it in general terms _(P4a: done)_, and watches Kubernetes and Argo CD for what changed _(planned, P4b-P5)_. JSON
   logs, the OpenTelemetry SDK, the app's own alerts and runbooks are optional extras that make the diagnosis better.
 - **Measure how well it is analyzed (optional, a quality check):** provide incidents with known causes (a snapshot
   and a `truth.json` each, in the platform's formats), and run `replay` and `score`. This works today.
@@ -61,16 +61,17 @@ Examples to copy: [examples/incidents](examples/incidents).
 
 ## Phases
 
-| Phase | What                                                                                                 | Status                                       |
-| ----- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| P0    | the repository (the upstream link), this README, the docs, the Go frame and its CI                   | done                                         |
-| P1    | the design                                                                                           | done                                         |
-| P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                    | done (to be tuned on a recorded collection)  |
-| P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks          | done (to be scored on a recorded collection) |
-| P4    | the platform: Tempo, OTLP, `enable_aiops`, the analyzer's Deployment, rights, the Alertmanager route |                                              |
-| P5    | the live collectors, the onboarding guide                                                            |                                              |
-| P6    | the example workloads under `k8s/examples`                                                           |                                              |
-| P7    | the live test, the holdout score, done                                                               |                                              |
+| Phase | What                                                                                                         | Status                                       |
+| ----- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| P0    | the repository (the upstream link), this README, the docs, the Go frame and its CI                           | done                                         |
+| P1    | the design                                                                                                   | done                                         |
+| P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                            | done (to be tuned on a recorded collection)  |
+| P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks                  | done (to be scored on a recorded collection) |
+| P4a   | the telemetry: Tempo and its metrics-generator, Beyla (eBPF), the general alerts, `enable_aiops`             | done (to be tried live in P7)                |
+| P4b   | the analyzer in the cluster: its webhook, Deployment, read-only rights, Bedrock role, the Alertmanager route |                                              |
+| P5    | the live collectors, the onboarding guide                                                                    |                                              |
+| P6    | the example workloads under `k8s/examples`                                                                   |                                              |
+| P7    | the live test, the holdout score, done                                                                       |                                              |
 
 ## Projects built on this platform
 

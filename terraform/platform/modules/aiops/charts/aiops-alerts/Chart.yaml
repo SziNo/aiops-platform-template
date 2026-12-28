@@ -1,0 +1,5 @@
+apiVersion: v2
+name: aiops-alerts
+description: The AIOps layer's general alerts per service, on Tempo's span metrics (installed by Terraform)
+type: application
+version: 0.1.0

@@ -1,0 +1,42 @@
+# Beyla, eBPF instrumentation: a DaemonSet on the app nodes. Where it sends the traces comes from Terraform
+# (beyla.tf: otel_traces_export, Tempo's OTLP over HTTP).
+# Check a key against the chart: helm show values grafana/beyla --version <v> | grep -n <key>
+
+preset: application # traces of the apps' calls (not the network flows)
+
+# Only the Karpenter nodes run apps; the system nodes are full (at most 17 pods per t3.medium) and run only
+# platform pods, which Beyla leaves alone anyway (below)
+nodeSelector:
+  node-role: apps
+# A node agent must land on every app node, even a full one (like Alloy and node-exporter)
+priorityClassName: system-node-critical
+
+# privileged + hostPID (the chart's defaults for this preset): eBPF programs are loaded into the node's kernel and
+# attached to every process on it. The price of "no change in the app": this pod can see the whole node.
+# contextPropagation (default on) writes the trace id into the outgoing HTTP headers and TCP packets, so the spans
+# of one request through several services become one trace: the service graph needs that.
+
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 512Mi }
+
+config:
+  data:
+    attributes:
+      kubernetes:
+        enable: true # service.name from the Deployment, k8s.namespace.name: Tempo's labels
+    routes:
+      unmatched: heuristic # /orders/123 and /orders/456 become /orders/* (one series, not one per id)
+    prometheus_export: null # Beyla makes no metrics of its own here: Tempo makes them from the spans, for SDK apps too
+    discovery:
+      instrument:
+        - k8s_namespace: "*"
+      # Beyla's defaults already skip kube-system, monitoring and itself. These are the platform's other
+      # namespaces, and the apps that trace themselves with the SDK.
+      exclude_instrument:
+        - k8s_namespace: aiops
+        - k8s_namespace: argocd
+        - k8s_namespace: envoy-gateway-system
+        - k8s_namespace: gateway
+        - k8s_pod_labels:
+            aiops.platform/tracing: sdk
