@@ -140,9 +140,9 @@ The platform has its own formats and its own scorer ([formats.md](formats.md)); 
 
 Everything behind one switch, as observability and GitOps are:
 
-- **`enable_aiops`** (needs `enable_observability` and `enable_gitops`).
-- **Tempo** (traces, a small volume, the same retention as Loki) and its **metrics-generator** (the service graph as
-  Prometheus metrics: the topology with no code); **Alloy** gets an OTLP receiver, so apps send traces to one address.
+- **`enable_aiops`** (needs `enable_observability`).
+- **Tempo** (traces, a small volume, its own retention) and its **metrics-generator** (span metrics and the service
+  graph as Prometheus metrics: the topology with no code). Apps and Beyla send OTLP to Tempo directly _(P4a: done)_.
 - **The analyzer:** a Deployment in the namespace `aiops`, `restricted` pod security, distroless image, a NetworkPolicy
   (only Alertmanager may call its webhook).
 - **Read-only rights:** a ClusterRole for events, pods, deployments, replicasets, Argo CD Applications; **no Secrets**.
@@ -150,9 +150,9 @@ Everything behind one switch, as observability and GitOps are:
   pattern).
 - **Alertmanager:** a receiver and a route to the analyzer's webhook.
 - `cost-estimate.sh`: Tempo's volume and the analyzer's pod.
-- **Zero-code telemetry,** so that an app needs no change: the zero-code tracer (below), Tempo's span metrics and
-  service graph, general alert rules on them per service (error rate, latency), and Alloy's log processing for
-  non-JSON logs.
+- **Zero-code telemetry,** so that an app needs no change: Grafana Beyla (eBPF), Tempo's span metrics and service
+  graph, general alert rules on them per service (error rate, latency) _(P4a: done)_; Alloy's log processing for
+  non-JSON logs _(P5)_.
 
 ## The app contract
 
@@ -160,41 +160,42 @@ Everything behind one switch, as observability and GitOps are:
 the app is deployed as a folder under `k8s/apps/<app>/`. Everything else is either done by the platform, or an
 optional extra that makes the diagnosis better ([how-to-use.md](how-to-use.md)):
 
-| The platform does it, for every app                                                        | The app may add                                      |
-| ------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
-| logs: Alloy collects stdout; JSON read by field, other formats as well as it can           | JSON logs with `service`, `level`, `trace_id`        |
-| traces: zero-code instrumentation (the OpenTelemetry Operator, or Grafana Beyla with eBPF) | the OpenTelemetry SDK: database, queue and own spans |
-| request rate, errors, latency per service: Tempo's metrics-generator                       | its own `/metrics` and a PodMonitor                  |
-| general alerts on those, per service                                                       | its own alert rules, for what only it knows          |
-| who calls whom (the service graph); what changed (Argo CD, rollouts); Kubernetes trouble   | a runbook per alert                                  |
+| The platform does it, for every app                                                      | The app may add                                      |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| logs: Alloy collects stdout; JSON read by field, other formats as well as it can         | JSON logs with `service`, `level`, `trace_id`        |
+| traces: zero-code instrumentation (Grafana Beyla with eBPF, on every app node)           | the OpenTelemetry SDK: database, queue and own spans |
+| request rate, errors, latency per service: Tempo's metrics-generator                     | its own `/metrics` and a PodMonitor                  |
+| general alerts on those, per service                                                     | its own alert rules, for what only it knows          |
+| who calls whom (the service graph); what changed (Argo CD, rollouts); Kubernetes trouble | a runbook per alert                                  |
 
 ## Decisions
 
-| Decision                | Chosen                                                 | Rejected, and why                                                                                                                            |
-| ----------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| The analyzer's language | Go                                                     | Python (the usual choice for AI glue, but Go is the Kubernetes ecosystem's language, client-go, one static binary, and a new stack to learn) |
-| Where it runs           | a Deployment in the cluster                            | Lambda: Prometheus, Loki and Tempo are reachable only inside the cluster; a Lambda in the VPC would need them exposed                        |
-| The model               | Amazon Nova, EU inference profile                      | Claude on Bedrock (the use case form is not an option on this account); a self-hosted model (a GPU node costs more than the whole lab)       |
-| Traces                  | Tempo + Alloy's OTLP receiver                          | Jaeger (no metrics-generator: the service graph would be code); X-Ray (outside the cluster, another query language)                          |
-| The topology            | discovered: the service graph + Kubernetes             | a hand-written service map: wrong the day an app changes, and per app                                                                        |
-| The changes             | Argo CD's history + Kubernetes rollouts                | the GitHub API: one more credential, and Argo CD already records the commit it synced                                                        |
-| Ranking                 | rules first, the model last                            | everything to the model: expensive, slow, and the loudest symptom wins                                                                       |
-| The output              | a JSON report + a Grafana annotation (e-mail optional) | a GitHub issue first (a GitHub App token in the cluster for a first version); Slack (no workspace on a learning account)                     |
-| Development             | offline first, on snapshots with known causes          | building against a live cluster: hours of EKS for every try, and no ground truth                                                             |
+| Decision                | Chosen                                                 | Rejected, and why                                                                                                                                                                 |
+| ----------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The analyzer's language | Go                                                     | Python (the usual choice for AI glue, but Go is the Kubernetes ecosystem's language, client-go, one static binary, and a new stack to learn)                                      |
+| Where it runs           | a Deployment in the cluster                            | Lambda: Prometheus, Loki and Tempo are reachable only inside the cluster; a Lambda in the VPC would need them exposed                                                             |
+| The model               | Amazon Nova, EU inference profile                      | Claude on Bedrock (the use case form is not an option on this account); a self-hosted model (a GPU node costs more than the whole lab)                                            |
+| Traces                  | Tempo, OTLP straight into it; Beyla for zero-code      | Jaeger (no metrics-generator: the service graph would be code); X-Ray (outside the cluster); the OpenTelemetry Operator (needs cert-manager, a language agent per pod; P4a notes) |
+| The topology            | discovered: the service graph + Kubernetes             | a hand-written service map: wrong the day an app changes, and per app                                                                                                             |
+| The changes             | Argo CD's history + Kubernetes rollouts                | the GitHub API: one more credential, and Argo CD already records the commit it synced                                                                                             |
+| Ranking                 | rules first, the model last                            | everything to the model: expensive, slow, and the loudest symptom wins                                                                                                            |
+| The output              | a JSON report + a Grafana annotation (e-mail optional) | a GitHub issue first (a GitHub App token in the cluster for a first version); Slack (no workspace on a learning account)                                                          |
+| Development             | offline first, on snapshots with known causes          | building against a live cluster: hours of EKS for every try, and no ground truth                                                                                                  |
 
 ## Phases
 
-| Phase | What                                                                                                    | AWS        |
-| ----- | ------------------------------------------------------------------------------------------------------- | ---------- |
-| P0    | the repository (upstream link), the README, the docs, the Go frame and its CI                           | no         |
-| P1    | this design                                                                                             | no         |
-| P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                       | no         |
-| P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks; scored     | Bedrock    |
-| P4    | the platform: Tempo, OTLP, `enable_aiops`, the Deployment, rights, Pod Identity, the Alertmanager route | no (plans) |
-| P5    | the live collectors (Prometheus, Loki, Tempo, Kubernetes, Argo CD) into the same data model             | no (tests) |
-| P6    | the example workloads under `k8s/examples`: an app with OTel and fault endpoints, the scenarios         | no         |
-| P7    | the live test with its checklist, the holdout score, the READMEs, the link in the template; done        | yes        |
-| later | anomalies without a model (z-score, `predict_linear`); a fix proposed as a pull request                 | -          |
+| Phase | What                                                                                                   | AWS        |
+| ----- | ------------------------------------------------------------------------------------------------------ | ---------- |
+| P0    | the repository (upstream link), the README, the docs, the Go frame and its CI                          | no         |
+| P1    | this design                                                                                            | no         |
+| P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                      | no         |
+| P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks; scored    | Bedrock    |
+| P4a   | the telemetry: Tempo, its metrics-generator, Beyla, the general alerts, `enable_aiops`                 | no (plans) |
+| P4b   | the analyzer in the cluster: its webhook, the Deployment, rights, Pod Identity, the Alertmanager route | no (plans) |
+| P5    | the live collectors (Prometheus, Loki, Tempo, Kubernetes, Argo CD) into the same data model            | no (tests) |
+| P6    | the example workloads under `k8s/examples`: an app with OTel and fault endpoints, the scenarios        | no         |
+| P7    | the live test with its checklist, the holdout score, the READMEs, the link in the template; done       | yes        |
+| later | anomalies without a model (z-score, `predict_linear`); a fix proposed as a pull request                | -          |
 
 After P7 the platform is declared done. A project on it is a
 separate repository with its own plan, made from this one the way projects are made from the template.
@@ -203,13 +204,13 @@ separate repository with its own plan, made from this one the way projects are m
 
 - Grouping: a fixed time window, or one that grows while related alerts keep coming? Measured in P2.
 - How many candidates the model gets (top 3? top 5?): measured in P3, against the cost.
-- Tempo's storage: a volume (simple, lost at teardown, like Loki's) or S3 (survives, costs a bucket). A volume fits a
-  lab that is torn down after every test.
+- **Tempo's storage: decided in P4a:** a gp3 volume, like Loki's (a lab torn down after every test needs no bucket).
 - **The zero-code tracer:** the OpenTelemetry Operator (an agent injected into the pod by an annotation: Java, .NET,
   Node.js, Python; Go with eBPF; real spans inside the app) or Grafana Beyla (eBPF on the node: any language, no
-  change at all, but only what crosses the network: HTTP, gRPC, some databases). Decided in P4; maybe both.
-- **The general alerts:** which thresholds work for any service (a jump against its own baseline rather than a fixed
-  number), without flooding a quiet service with alerts.
+  change at all, but only what crosses the network: HTTP, gRPC, some databases). **Decided in P4a: Beyla**; the SDK
+  for what it cannot see (the notes, phase P4a).
+- **The general alerts: a first answer in P4a,** to be checked live: errors by a fixed share (5 %), latency by a floor
+  and a jump against the service's own last hour, both with a traffic floor so a quiet service never alerts.
 - **Where the recorded test incidents come from:** hand-written examples prove that the files are read, not that the
   rules are good. A real measurement needs recorded collections with known causes: one exported by a project in the
   platform's formats, and a public research benchmark of several microservice demo apps (for example RCAEval), to

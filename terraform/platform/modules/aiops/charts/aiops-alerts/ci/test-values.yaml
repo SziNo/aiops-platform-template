@@ -1,0 +1,7 @@
+# Test values for CI (helm lint + template). The real ones come from Terraform (the root's var.aiops.alerts).
+chartHash: test
+errorRatio: 0.05
+latencyP95Seconds: 0.5
+latencyJump: 2
+minRequestsPerSecond: 0.1
+forDuration: 5m

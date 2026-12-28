@@ -60,6 +60,8 @@ prometheus_gi=$(tfvar_raw "$PLATFORM_VARS" prometheus_volume_gi)
 gateway_internal=false
 grep -Eq '^[[:space:]]*scheme[[:space:]]*=[[:space:]]*"internal"' "$PLATFORM_VARS" && gateway_internal=true
 loki_gi=$(tfvar_raw "$PLATFORM_VARS" loki_volume_gi)
+aiops=$(tfvar_raw "$PLATFORM_VARS" enable_aiops)
+tempo_gi=$(tfvar_raw "$PLATFORM_VARS" tempo_volume_gi)
 
 [ "$single_nat" = "true" ] && nat_count=1 || nat_count=${az_count:-3}
 [ "$karpenter" = "true" ] || app_nodes=0 # without Karpenter the apps run on the system nodes
@@ -73,11 +75,14 @@ stack_nodes=0
 [ "$gitops" = "true" ] && stack_nodes=$((stack_nodes + 1))
 volumes_gi=0
 [ "$observability" = "true" ] && volumes_gi=$(( ${prometheus_gi:-10} + ${loki_gi:-10} ))
+# The AIOps layer: Tempo's volume. Its pods (Tempo about 0.1 CPU / 256 MiB, Beyla 50m / 128 MiB per app node) fit
+# next to the observability stack on its node: no extra node counted.
+[ "$aiops" = "true" ] && volumes_gi=$(( volumes_gi + ${tempo_gi:-10} ))
 
 # ---------- The estimate ----------
 # Each line: label, USD per hour; awk does the decimals (bash has none)
 awk -v nodes="${system_nodes:-2}" -v zones="${az_count:-3}" -v nat="$nat_count" -v stack="$stack_nodes" -v apps="$app_nodes" \
-  -v vol="$volumes_gi" -v internal="$gateway_internal" -v obs="$observability" -v gitops="$gitops" -v karpenter="$karpenter" \
+  -v vol="$volumes_gi" -v internal="$gateway_internal" -v obs="$observability" -v gitops="$gitops" -v karpenter="$karpenter" -v aiops="$aiops" \
   -v eks="$PRICE_EKS_HOUR" -v sys="$PRICE_SYSTEM_NODE_HOUR" -v nath="$PRICE_NAT_HOUR" -v natgb="$PRICE_NAT_GB" \
   -v ip="$PRICE_IPV4_HOUR" -v nlb="$PRICE_NLB_HOUR" -v gp3="$PRICE_GP3_GB_MONTH" -v spot="$PRICE_SPOT_NODE_HOUR" \
   -v disk="$NODE_DISK_GB" -v month="$HOURS_PER_MONTH" -v build="$BUILD_NAT_GB" '
@@ -95,7 +100,7 @@ BEGIN {
       (obs == "true" && gitops == "true") ? "observability + GitOps" : (obs == "true" ? "observability" : "GitOps"))
     line(label, stack * (spot + disk * gb_hour))
   }
-  if (vol > 0) line(sprintf("observability volumes: %d GB gp3", vol), vol * gb_hour)
+  if (vol > 0) line(sprintf("observability%s volumes: %d GB gp3", (aiops == "true") ? " + Tempo" : "", vol), vol * gb_hour)
   if (apps > 0) line(sprintf("your apps: %d spot node(s) (--app-nodes)", apps), apps * (spot + disk * gb_hour))
   printf "    %-52s %6.3f USD/h\n", "TOTAL while it runs", total
   printf "    %-52s %6.2f USD\n", "left running for a day", total * 24

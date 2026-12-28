@@ -1,0 +1,44 @@
+# Tempo in one pod (the chart's only mode), the traces on its gp3 volume. Retention, volume size and the
+# remote-write address come from Terraform (tempo.tf: set).
+# Check a key against the chart: helm show values grafana-community/tempo --version <v> | grep -n <key>
+
+tempo:
+  reportingEnabled: false # no anonymous usage report to Grafana Labs
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+
+  # Only OTLP: Beyla and the OpenTelemetry SDKs speak it. The chart also opens four Jaeger ports by default.
+  receivers:
+    jaeger: null
+    otlp:
+      protocols:
+        grpc:
+          endpoint: "0.0.0.0:4317"
+        http:
+          endpoint: "0.0.0.0:4318"
+
+  # The metrics-generator: span metrics (requests, errors, latency per service and operation) and the service
+  # graph (who calls whom, with its own request and error counts), written into Prometheus every 15 seconds.
+  metricsGenerator:
+    enabled: true
+    # remoteWriteUrl: from Terraform (Prometheus in the monitoring namespace)
+    storage:
+      path: /var/tempo/generator/wal # on the volume, not in /tmp
+  overrides:
+    defaults:
+      metrics_generator:
+        processors: [span-metrics, service-graphs]
+        processor:
+          span_metrics:
+            # One extra label: the app's namespace, from the span's resource (Beyla and the SDKs set it).
+            # In Prometheus: k8s_namespace_name. Every extra label multiplies the series: one is enough.
+            dimensions: [k8s.namespace.name]
+
+persistence:
+  enabled: true
+  storageClassName: gp3
+  # size: from Terraform
+
+nodeSelector:
+  node-role: apps # the system nodes are full (like the observability stack)

@@ -170,3 +170,43 @@ rules are tuned on its `dev` set.
 
 **Not done yet:** a run on a recorded collection (the rules against the model on `dev`, and the planted texts).
 The model was called only through the fake in the tests until the first live replay.
+
+## Phase 4a: the telemetry
+
+**What was done**
+
+- A hook in the template first (eks-platform-template, merged here from upstream): `extra_values` on the observability
+  module, more kube-prometheus-stack values from the root. The AIOps layer turns on Prometheus' remote-write receiver
+  with it, without editing the module.
+- `terraform/platform/aiops.tf`: `enable_aiops` and `aiops` (chart versions, trace retention, Tempo's volume, the
+  alerts' thresholds), the module call, and two values used in `main.tf` (the write receiver, `aiops` in the GitOps
+  deny list).
+- `modules/aiops`: the `aiops` namespace, Tempo with its metrics-generator, Beyla, Grafana's Tempo data source, and
+  the general alerts as a local chart, with unit tests (`tests/alerts-test.yaml`) run by CI's new `alert-rules` job.
+- `teardown.sh` keeps `aiops` for Terraform (like `monitoring`), `cost-estimate.sh` counts Tempo's volume, the tfvars
+  example has the new block.
+- [docs/guides/aiops/03-traces-and-general-alerts.md](../guides/aiops/03-traces-and-general-alerts.md).
+
+**Why: the decisions**
+
+| Decision                        | Chosen                                                       | Instead of                                                                                                                                                             |
+| ------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The zero-code tracer            | Grafana Beyla (eBPF, a DaemonSet)                            | the OpenTelemetry Operator: real spans inside the app, but it needs cert-manager for its webhook, an agent per language injected into every pod, and Go only with eBPF |
+| Where the spans go              | straight to Tempo's OTLP ports                               | through Alloy (the design's first plan): one more hop and an edit of the template's Alloy configuration, for nothing Tempo cannot receive itself                       |
+| Where the RED metrics come from | Tempo's metrics-generator, from the spans                    | Beyla's own metrics: they would cover only Beyla's apps; from the spans, an SDK app gets the same metrics under the same names                                         |
+| Getting them into Prometheus    | remote write, the receiver turned on through a template hook | editing the observability module here: every later change of it in the template would conflict at the next upstream merge                                              |
+| Grafana's data source           | a ConfigMap the Grafana sidecar loads                        | `extra_values`: a list there replaces the module's `additionalDataSources` (Loki would disappear)                                                                      |
+| The alerts                      | a local chart (PrometheusRule)                               | `kubernetes_manifest`: the CRD comes with kube-prometheus-stack in the same apply, and the plan would fail (the template's karpenter-nodes reason)                     |
+| Error threshold                 | a fixed share, 5 %                                           | against the service's past: a service failing 5 % of the time for a week is not healthy because it is used to it                                                       |
+| Latency threshold               | a floor AND a jump against its own last hour                 | a fixed number: a slow-by-nature endpoint would fire all day; a jump alone: a fast service going from 5 ms to 12 ms would fire for nothing                             |
+| A quiet service                 | no alert under 0.1 request per second                        | alerting on any error: one failure out of three requests at night is no incident                                                                                       |
+| Tempo's storage                 | a gp3 volume, deleted with the namespace                     | S3: survives a teardown, but costs a bucket and a Pod Identity role, and the lab is torn down after every test anyway                                                  |
+| One extra span-metrics label    | `k8s.namespace.name`                                         | more labels: each multiplies the series; the namespace is enough to tell two apps' services of the same name apart                                                     |
+
+**Tested without a cluster:** the alerts (promtool, made-up span metrics: errors fire, a quiet service does not, a
+CLIENT error is not counted, a service ten times slower fires, an always-slow one does not after its first minutes);
+the Terraform formatting; the workflow (actionlint, zizmor); the cost estimate. **Not tested yet:** the charts on a
+cluster, Beyla on Bottlerocket's kernel and SELinux, the remote write. That is the live test's job (P7).
+
+**Next, P4b:** the analyzer in the cluster: a webhook for Alertmanager, the image and its Deployment, read-only
+rights, the Bedrock role through Pod Identity, the Alertmanager route (the same `extra_values` hook).

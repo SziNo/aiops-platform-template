@@ -7,27 +7,29 @@ Two things a project can do with it, and they are independent:
 | **have its incidents analyzed** (the analyzer works on it) | almost nothing: be deployed as a folder under `k8s/apps/` | yes      |
 | **measure how well it is analyzed** (a quality check)      | incidents with known causes, in the platform's files      | optional |
 
-> **Status:** the analyzer's offline part works today (phase P2: `replay` and `score`). The live part (the webhook,
-> the collectors, the zero-code telemetry) comes with phases P4-P5; until then the sections marked _(planned)_ describe
-> the target, not something you can run.
+> **Status:** the analyzer's offline part works today (phases P2-P3: `replay` and `score`, with the rules or the
+> model). The telemetry is in the platform (P4a: traces with no change in the app, the metrics made from them, the
+> general alerts; not yet tried on a live cluster). The analyzer in the cluster (its webhook, the collectors) comes with
+> phases P4b-P5; until then the sections marked _(planned)_ describe the target, not something you can run.
 
 ## 1. Have its incidents analyzed
 
 **The rule of the platform: the application gives as little as possible, the platform does as much as it can.**
 
-### What the platform does for every application, with no code in it _(planned, P4-P5)_
+### What the platform does for every application, with no code in it
 
-| What                                          | How the platform gets it                                                                                                                                                                                     |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **logs**                                      | Alloy collects every pod's stdout into Loki; JSON is read field by field, other formats (logfmt, common patterns) as well as it can                                                                          |
-| **traces**                                    | zero-code instrumentation: the OpenTelemetry Operator injects the agent into the pod (Java, .NET, Node.js, Python; Go with eBPF), or Grafana Beyla watches the HTTP and gRPC traffic with eBPF, any language |
-| **request rate, errors, latency per service** | Tempo's metrics-generator, from the traces: no `/metrics` needed for these                                                                                                                                   |
-| **who calls whom**                            | Tempo's service graph, from the traces                                                                                                                                                                       |
-| **general alerts**                            | the platform's own rules on the above: a service's error rate jumped, a service slowed down                                                                                                                  |
-| **Kubernetes-level trouble**                  | kube-state-metrics and the events: CrashLoop, OOMKill, Pending pods, drained nodes, a stuck Argo CD sync                                                                                                     |
-| **what changed**                              | Argo CD's sync history (the commit), rollouts, restarts                                                                                                                                                      |
+| What                                          | How the platform gets it                                                                                                                                      |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **logs**                                      | Alloy collects every pod's stdout into Loki; JSON is read field by field, other formats (logfmt, common patterns) as well as it can _(the field reading: P5)_ |
+| **traces**                                    | Grafana Beyla, eBPF on every app node: the HTTP, gRPC, SQL, Redis, Kafka calls of every process, any language, linked into one trace per request _(P4a)_      |
+| **request rate, errors, latency per service** | Tempo's metrics-generator, from the traces: no `/metrics` needed for these _(P4a)_                                                                            |
+| **who calls whom**                            | Tempo's service graph, from the traces _(P4a)_                                                                                                                |
+| **general alerts**                            | the platform's own rules on the above: more than 5 % of a service's requests fail, or it got slower than 0.5 s and twice its last hour _(P4a)_                |
+| **Kubernetes-level trouble**                  | kube-state-metrics and the events: CrashLoop, OOMKill, Pending pods, drained nodes, a stuck Argo CD sync _(collected: P5)_                                    |
+| **what changed**                              | Argo CD's sync history (the commit), rollouts, restarts _(collected: P5)_                                                                                     |
 
-Which of the two zero-code tracers is used is decided in phase P4 (the design's open questions).
+Switched on with `enable_aiops = true` in `terraform/platform/terraform.tfvars` (it needs `enable_observability`).
+How it works and how to check it: [03-traces-and-general-alerts.md](../guides/aiops/03-traces-and-general-alerts.md).
 
 ### What the application does
 
@@ -36,14 +38,14 @@ README, "Building a project"). Nothing else is required.
 
 Each of these makes the diagnosis better, and none is required:
 
-| Extra                                                           | What it adds                                                                                        |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| **JSON logs** with `timestamp`, `service`, `level`, `trace_id`  | every field is evidence; a log line is linked to its trace                                          |
-| **the OpenTelemetry SDK** in the code                           | richer traces than zero-code: the database queries, the queues, your own spans and attributes       |
-| **its own alert rules** (a PrometheusRule in its folder)        | alerts on what only the app knows ("orders are not being paid"), beside the platform's general ones |
-| **a runbook per alert**, linked from the rule (`runbook_url`)   | the diagnosis can point a person to the right page                                                  |
-| **its own metrics** (`/metrics` and a PodMonitor in its folder) | numbers the traces do not have: queue depths, pool sizes, business counters                         |
-| **the same service name everywhere** (`service.name`)           | the analyzer joins the alerts, logs, traces and metrics of a service by its name                    |
+| Extra                                                           | What it adds                                                                                                                                                                                                                                                               |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **JSON logs** with `timestamp`, `service`, `level`, `trace_id`  | every field is evidence; a log line is linked to its trace                                                                                                                                                                                                                 |
+| **the OpenTelemetry SDK** in the code                           | richer traces than zero-code: what happens inside the process, your own spans and attributes. Send to `OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo.aiops.svc.cluster.local:4318` and label the pods `aiops.platform/tracing: sdk`, so Beyla does not trace them a second time |
+| **its own alert rules** (a PrometheusRule in its folder)        | alerts on what only the app knows ("orders are not being paid"), beside the platform's general ones                                                                                                                                                                        |
+| **a runbook per alert**, linked from the rule (`runbook_url`)   | the diagnosis can point a person to the right page                                                                                                                                                                                                                         |
+| **its own metrics** (`/metrics` and a PodMonitor in its folder) | numbers the traces do not have: queue depths, pool sizes, business counters                                                                                                                                                                                                |
+| **the same service name everywhere** (`service.name`)           | the analyzer joins the alerts, logs, traces and metrics of a service by its name                                                                                                                                                                                           |
 
 ### Checking that it works _(planned, P5)_
 

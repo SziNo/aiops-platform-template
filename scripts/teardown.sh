@@ -36,7 +36,8 @@ BOOTSTRAP="$TF_DIR/bootstrap"
 # argocd (phase 9): Terraform deletes it in step 5; its applications are deleted at the start of step 2.
 # The same list (+ argocd) is the AppProject's deny list: terraform/platform/modules/gitops/apps.tf
 # external-secrets: installed by a project's app root (if any); its own destroy removes it in step 2b.
-KEEP_NAMESPACES="default kube-system kube-public kube-node-lease gateway envoy-gateway-system monitoring argocd external-secrets"
+# aiops (the AIOps layer): like monitoring, Terraform deletes it in step 5 with Tempo's volume.
+KEEP_NAMESPACES="default kube-system kube-public kube-node-lease gateway envoy-gateway-system monitoring argocd external-secrets aiops"
 TEARDOWN_OVERRIDE="$BOOTSTRAP/zz_teardown_override.tf" # *_override.tf: git-ignored
 
 require_tools terraform aws kubectl jq git

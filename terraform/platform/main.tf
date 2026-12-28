@@ -40,7 +40,7 @@ module "observability" {
 
   # More kube-prometheus-stack values from this root: none in the template. A project, or a template built on this
   # one, puts its own here (e.g. local.<name>_observability_values from its own .tf file in this root).
-  extra_values = []
+  extra_values = local.aiops_observability_values # aiops.tf
 
   # The stack runs on Karpenter nodes and stores its data on gp3 volumes: both must exist first,
   # and on destroy the stack goes first (its volumes are deleted while the EBS CSI driver still runs)
@@ -51,7 +51,10 @@ module "gitops" {
   source = "./modules/gitops"
   count  = var.enable_gitops ? 1 : 0
 
-  settings   = var.gitops
+  # + the AIOps layer's namespace in the deny list (aiops.tf), next to the project's own
+  settings = merge(var.gitops, {
+    extra_denied_namespaces = concat(var.gitops.extra_denied_namespaces, local.aiops_denied_namespaces)
+  })
   monitoring = var.enable_observability
 
   # Argo CD runs on Karpenter nodes; with observability, its ServiceMonitor and alerts need the stack's CRDs first

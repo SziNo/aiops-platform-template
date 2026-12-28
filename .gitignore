@@ -49,3 +49,6 @@ npm-debug.log*
 # ---------- OS ----------
 .DS_Store
 Thumbs.db
+
+# The AIOps alerts' unit test renders its rules file here (CI, or by hand): generated, not kept
+terraform/platform/modules/aiops/tests/rules.yaml
