@@ -235,7 +235,8 @@ sample of the rest.
 What is taken away grows with the confidence, so "I do not know" beats a confident mistake:
 
 - a cause that is not there: 25 points; the right service with a wrong category: 10 (nothing for `unknown`);
-- "no incident" while there is one, or the other way round: the incident gives -50 instead of its points;
+- "no incident" while there is one, or the other way round: the incident gives -50 times the verdict's confidence
+  instead of its points;
 - in a quiet window, "no incident" gives 100;
 - no diagnosis, or one with a wrong form: 0, and counted.
 

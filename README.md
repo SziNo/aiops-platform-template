@@ -20,8 +20,8 @@ repository is a clone of it with the whole history: the template is its `upstrea
   so the merge rarely conflicts.
 - Nothing moves by itself, and nothing goes from here to the template.
 
-The platform's learning material (the guides, the notes, the permissions guide) is kept unchanged under
-[docs/](docs/README.md).
+The platform's learning material (the guides, the notes, the permissions guide) is kept under [docs/](docs/README.md);
+the AIOps guides are added beside them, in [docs/guides/aiops](docs/guides/aiops/01-the-analyzer.md).
 
 ## How it works (planned)
 
@@ -61,16 +61,16 @@ alert once to check it) comes with phase P5.
 
 ## Phases
 
-| Phase | What                                                                                                 | Status |
-| ----- | ---------------------------------------------------------------------------------------------------- | ------ |
-| P0    | the repository (the upstream link), this README, the docs, the Go frame and its CI                   | done   |
-| P1    | the design                                                                                           | done   |
-| P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                    |        |
-| P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks          |        |
-| P4    | the platform: Tempo, OTLP, `enable_aiops`, the analyzer's Deployment, rights, the Alertmanager route |        |
-| P5    | the live collectors, the onboarding guide                                                            |        |
-| P6    | the example workloads under `k8s/examples`                                                           |        |
-| P7    | the live test, the holdout score, done                                                               |        |
+| Phase | What                                                                                                 | Status                                      |
+| ----- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| P0    | the repository (the upstream link), this README, the docs, the Go frame and its CI                   | done                                        |
+| P1    | the design                                                                                           | done                                        |
+| P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                    | done (to be tuned on a recorded collection) |
+| P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks          |                                             |
+| P4    | the platform: Tempo, OTLP, `enable_aiops`, the analyzer's Deployment, rights, the Alertmanager route |                                             |
+| P5    | the live collectors, the onboarding guide                                                            |                                             |
+| P6    | the example workloads under `k8s/examples`                                                           |                                             |
+| P7    | the live test, the holdout score, done                                                               |                                             |
 
 ## Testing the analyzer with your own incidents
 
@@ -85,8 +85,9 @@ Both in the platform's formats, in one folder per incident, the incidents split 
 **[examples/incidents](examples/incidents)** (a made-up shop: a bad release, and a quiet window).
 
 ```bash
-analyzer replay -in <collection> -set dev -out answers   # phase P2
-analyzer score -in <collection> -set dev -answers answers
+cd apps/analyzer
+go run ./cmd/analyzer replay -in <collection> -set dev -out answers
+go run ./cmd/analyzer score -in <collection> -set dev -answers answers
 ```
 
 ## Projects built on this platform
