@@ -19,8 +19,8 @@ RULESET_NAME="protect-main"
 ENVIRONMENT="production"   # the gha-apply role trusts sub = repo:<owner>/<repo>:environment:production
 ACTIONS_APP_ID=15368       # the GitHub Actions app: required checks must come from it (not from any status API call)
 REQUIRED_CHECKS=(terraform-checks helm-charts workflow-lint terraform-plan) # job names in terraform-pr.yml
-# AIOps: the analyzer's and the general alerts' checks (job names in analyzer-ci.yml)
-REQUIRED_CHECKS+=(analyzer-test analyzer-lint analyzer-vuln alert-rules)
+# AIOps: the analyzer's and the general alerts' checks (job names in analyzer-ci.yml and analyzer-image.yml)
+REQUIRED_CHECKS+=(analyzer-test analyzer-lint analyzer-vuln alert-rules analyzer-image) # + analyzer-image.yml
 # AIOps: merge commits are allowed too, ONLY for the pull requests that merge the upstream template (gh pr merge
 # --merge): a squash would turn the template's commits into one new commit, and the next upstream merge would
 # conflict with it. Every other pull request is squashed, as in the template.

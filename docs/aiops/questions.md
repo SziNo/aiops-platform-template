@@ -183,3 +183,37 @@ general alerts work on Tempo's span metrics, which are made from every span Temp
 same metric names for an SDK app as for one Beyla traces.
 
 </details>
+
+## 6. The analyzer in the cluster
+
+**6.1** A NetworkPolicy allowing only Alertmanager to reach the analyzer would be simpler than a token. Why does the
+platform use a token?
+
+<details><summary>Answer</summary>
+
+A NetworkPolicy only works if the cluster's network plugin enforces it. The template's VPC CNI runs without its policy
+agent, so the policy would be accepted by the API server and then ignored: it would look like a protection and be
+none. The token is checked by the analyzer itself, wherever the request comes from.
+
+</details>
+
+**6.2** The analyzer's ClusterRole can read pods, events and Argo CD Applications, but not Secrets or ConfigMaps. What
+would go wrong if it could read Secrets?
+
+<details><summary>Answer</summary>
+
+Every database password and API key in the cluster would be one request away from a pod that also talks to a model.
+A prompt injection, or a bug in the analyzer, could put them into a prompt or a report. The analyzer needs to know
+what runs and what happened, never the apps' credentials.
+
+</details>
+
+**6.3** Why is `:latest` refused as the analyzer's image tag?
+
+<details><summary>Answer</summary>
+
+With `:latest`, pushing a new image changes nothing in the Deployment, so Kubernetes starts no new pod; a pod that is
+restarted later may pull a different image than the others. Nobody can tell from the cluster which code runs. With
+the commit SHA, a new image is a new Deployment spec, a rollout, and a line in the history.
+
+</details>

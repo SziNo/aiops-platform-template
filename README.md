@@ -68,7 +68,7 @@ Examples to copy: [examples/incidents](examples/incidents).
 | P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                            | done (to be tuned on a recorded collection)  |
 | P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks                  | done (to be scored on a recorded collection) |
 | P4a   | the telemetry: Tempo and its metrics-generator, Beyla (eBPF), the general alerts, `enable_aiops`             | done (to be tried live in P7)                |
-| P4b   | the analyzer in the cluster: its webhook, Deployment, read-only rights, Bedrock role, the Alertmanager route |                                              |
+| P4b   | the analyzer in the cluster: its webhook, Deployment, read-only rights, Bedrock role, the Alertmanager route | done (to be tried live in P7)                |
 | P5    | the live collectors, the onboarding guide                                                                    |                                              |
 | P6    | the example workloads under `k8s/examples`                                                                   |                                              |
 | P7    | the live test, the holdout score, done                                                                       |                                              |

@@ -222,3 +222,39 @@ merge settings, the `protect-main` ruleset. Two changes here:
 - **Merge commits allowed,** only for the pull requests that merge the upstream template (`gh pr merge --merge`, as
   in #7). A squash would make the template's commits one new commit here, and the next upstream merge would conflict
   with it. Every other pull request is still squashed.
+
+## Phase 4b: the analyzer in the cluster
+
+**What was done**
+
+- `analyzer serve` (`internal/webhook`): Alertmanager's webhook (payload version 4) with a shared token, the last 50
+  notifications kept for `GET /recent`, a JSON log line per notification, a clean stop on SIGTERM. Tests: the alerts
+  in the analyzer's shape, the token (missing, wrong, without `Bearer`), bad and oversized payloads, the order.
+- The image: `apps/analyzer/Dockerfile` (distroless static, user 65532), `.github/workflows/analyzer-image.yml`
+  (build and smoke test on every pull request; push to GHCR from main), `.github/scripts/analyzer-smoke-test.sh`
+  (health, 401 without the token, 204 with it, the alert in `/recent`, exit 0 on SIGTERM, a read-only container).
+- `modules/aiops/analyzer.tf`: the token (two Secrets), the ServiceAccount and the read-only ClusterRole, the
+  Bedrock role through Pod Identity (the cost guardian's policy shape), the Deployment and the Service.
+- `aiops.tf`: `analyzer_image` and `bedrock_model_id`, the Alertmanager route through `extra_values`.
+- Dependabot: the analyzer's Go modules and base images, weekly.
+- [docs/guides/aiops/04-the-analyzer-in-the-cluster.md](../guides/aiops/04-the-analyzer-in-the-cluster.md).
+
+**Why: the decisions**
+
+| Decision                    | Chosen                                                       | Instead of                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Keeping other pods out      | a shared token, compared in constant time                    | a NetworkPolicy: the template's VPC CNI does not enforce them, so it would only look like a check                                    |
+| Where Alertmanager keeps it | a mounted Secret, `credentials_file`                         | the token in the Helm values: it would sit in the release's history and in the plan output                                           |
+| Where the image lives       | GHCR, pushed with `GITHUB_TOKEN`                             | ECR: one AWS account's registry for a template's image, and a CI role that exists only after the first apply                         |
+| The image tag               | the commit SHA; `:latest` refused by the validation          | `:latest`: the Deployment would not change when the image does, and nobody could tell which code runs                                |
+| Where it runs               | Terraform (a platform part, like Tempo)                      | Argo CD: the analyzer is the platform's, not an app's, and Argo CD may not deploy into `aiops`                                       |
+| Pod security                | the restricted profile met by the pod                        | a `restricted` label on the namespace: Beyla, in the same namespace, is privileged. Moving Beyla out first is a later hardening step |
+| The routing                 | every notification to the analyzer, Watchdog still to `null` | only the general alerts: the analyzer also needs the Kubernetes alerts (CrashLooping, OOM) to see the whole incident                 |
+| Rights now, code later      | the ClusterRole and the Bedrock role in P4b, used in P5      | rights together with the code: P5 would then change Terraform and Go at once, and be harder to review                                |
+
+**Tested without a cluster:** the Go tests, golangci-lint, a local run of `serve` (health, 204 with the token, the
+log lines, the stop); the workflow (actionlint, zizmor); the Terraform formatting. **Not tested yet:** the image build
+(CI does it), the Deployment, Pod Identity, Alertmanager's route: the live test (P7).
+
+**After the first merge:** make the GHCR package public once (the guide's "Check it"), and run
+`./scripts/github-setup.sh` again: `analyzer-image` is a required check now too.

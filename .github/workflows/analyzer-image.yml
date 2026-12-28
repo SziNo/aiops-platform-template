@@ -1,0 +1,82 @@
+# The analyzer's container image: built and smoke-tested on every pull request, pushed to GHCR from main.
+#   ghcr.io/<owner>/<repo>/analyzer:<git sha>   (the platform's tfvars: aiops.analyzer_image)
+# GHCR, not ECR: the image belongs to the template, not to one AWS account, CI needs no AWS role (GITHUB_TOKEN
+# pushes it), and the nodes pull it through the NAT like any public image. The package must be PUBLIC once
+# (docs/guides/aiops/04-the-analyzer-in-the-cluster.md): a new GHCR package starts private.
+name: analyzer-image
+
+on:
+  pull_request:
+    branches: [main]
+    # No paths filter, as in the other workflows: if this check is made required, it must always run
+  push:
+    branches: [main]
+    paths:
+      - apps/analyzer/**
+      - .github/workflows/analyzer-image.yml
+  workflow_dispatch: # by hand, e.g. the first image of a fresh repository (gh workflow run analyzer-image.yml)
+
+permissions: {}
+
+concurrency:
+  group: analyzer-image-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------- Build and smoke test: no registry, no write right ----------
+  analyzer-image:
+    name: analyzer-image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        env:
+          SHA: ${{ github.sha }}
+        run: docker buildx build --platform linux/amd64 --load --build-arg "GIT_COMMIT=${SHA::7}" --tag aiops-analyzer:ci apps/analyzer
+      - name: Smoke test
+        run: .github/scripts/analyzer-smoke-test.sh aiops-analyzer:ci
+
+  # ---------- Push: only from main ----------
+  push:
+    name: push
+    needs: analyzer-image
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # push to GHCR with GITHUB_TOKEN: no other secret
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, test and push (once per commit)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          image="ghcr.io/${REPOSITORY,,}/analyzer:$SHA"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+          if docker manifest inspect "$image" > /dev/null 2>&1; then
+            echo "Image $image already exists: nothing to push"
+            exit 0
+          fi
+          docker buildx build --platform linux/amd64 --load \
+            --build-arg "GIT_COMMIT=${SHA::7}" \
+            --label "org.opencontainers.image.source=https://github.com/$REPOSITORY" \
+            --label "org.opencontainers.image.revision=$SHA" \
+            --tag "$image" apps/analyzer
+          .github/scripts/analyzer-smoke-test.sh "$image"
+          docker push "$image"
+          {
+            echo "### Pushed \`$image\`"
+            echo
+            echo "In terraform/platform/terraform.tfvars: \`analyzer_image = \"$image\"\`"
+          } >> "$GITHUB_STEP_SUMMARY"

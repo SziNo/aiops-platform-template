@@ -6,7 +6,7 @@
 # ==========================================================================================
 
 variable "enable_aiops" {
-  description = "true = the AIOps layer in the aiops namespace: Tempo (traces, and metrics made from them), Beyla (traces with no change in the app), general alerts per service. Needs enable_observability = true."
+  description = "true = the AIOps layer in the aiops namespace: Tempo (traces, and metrics made from them), Beyla (traces with no change in the app), general alerts per service, and the analyzer (with aiops.analyzer_image set). Needs enable_observability = true."
   type        = bool
 
   validation {
@@ -16,12 +16,14 @@ variable "enable_aiops" {
 }
 
 variable "aiops" {
-  description = "Chart versions, trace retention, Tempo's volume and the thresholds of the general alerts (used only if enable_aiops = true)."
+  description = "Chart versions, trace retention, Tempo's volume, the general alerts' thresholds, the analyzer's image and model (used only if enable_aiops = true)."
   type = object({
     tempo_chart_version   = string
     beyla_chart_version   = string
     trace_retention_hours = number
     tempo_volume_gi       = number
+    analyzer_image        = string # ghcr.io/<owner>/<repo>/analyzer:<git sha> (analyzer-image.yml); "" = no analyzer
+    bedrock_model_id      = string # the model the analyzer may call, e.g. the EU inference profile of Amazon Nova Lite
     alerts = object({
       error_ratio             = number # the share of failing requests that alerts (0.05 = 5 %)
       latency_p95_seconds     = number # the p95 latency floor: slower than this ...
@@ -42,16 +44,65 @@ variable "aiops" {
   }
 
   validation {
+    # A tag or a digest, never :latest: the Deployment must change when the image does, and show which one runs
+    condition = var.aiops.analyzer_image == "" || (
+      can(regex("^[a-z0-9][a-z0-9./_-]*(:[A-Za-z0-9._-]+|@sha256:[a-f0-9]{64})$", var.aiops.analyzer_image)) &&
+      !endswith(var.aiops.analyzer_image, ":latest")
+    )
+    error_message = "aiops.analyzer_image must be \"\" or an image with a tag or digest (not :latest), e.g. ghcr.io/<owner>/<repo>/analyzer:<git sha>."
+  }
+
+  validation {
+    condition     = can(regex("^[a-z0-9.:-]+$", var.aiops.bedrock_model_id))
+    error_message = "aiops.bedrock_model_id must look like a Bedrock model or inference profile ID, e.g. eu.amazon.nova-lite-v1:0."
+  }
+
+  validation {
     condition     = can(regex("^[0-9]+[smh]$", var.aiops.alerts.for_duration))
     error_message = "aiops.alerts.for_duration must be a duration like 5m, 30s or 1h."
   }
 }
 
 locals {
-  # Prometheus' remote-write receiver: Tempo's metrics-generator writes the span metrics and the service graph into it
-  aiops_observability_values = var.enable_aiops ? [yamlencode({
-    prometheus = { prometheusSpec = { enableRemoteWriteReceiver = true } }
-  })] : []
+  aiops_analyzer = var.enable_aiops && var.aiops.analyzer_image != ""
+
+  # The Secret (in monitoring) with the analyzer's webhook token: the module creates it, Alertmanager mounts it.
+  # Named here, not in the module: the observability module needs the name before the AIOps module exists.
+  aiops_webhook_secret = "aiops-webhook"
+
+  aiops_observability_values = concat(
+    # Prometheus' remote-write receiver: Tempo's metrics-generator writes the span metrics and the service graph into it
+    var.enable_aiops ? [yamlencode({
+      prometheus = { prometheusSpec = { enableRemoteWriteReceiver = true } }
+    })] : [],
+    # Alertmanager: every notification goes to the analyzer (Watchdog still to "null", the chart's own sub-route).
+    # The receivers list is replaced, not merged: "null" is repeated, the chart's routes need it.
+    local.aiops_analyzer ? [yamlencode({
+      alertmanager = {
+        alertmanagerSpec = { secrets = [local.aiops_webhook_secret] }
+        config = {
+          route = { receiver = "aiops-analyzer" }
+          receivers = [
+            { name = "null" },
+            {
+              name = "aiops-analyzer"
+              webhook_configs = [{
+                # The module's Service: analyzer.aiops, port 8080
+                url           = "http://analyzer.aiops.svc.cluster.local:8080/alertmanager"
+                send_resolved = true # the analyzer sees when an incident ends, too
+                http_config = {
+                  authorization = {
+                    type             = "Bearer"
+                    credentials_file = "/etc/alertmanager/secrets/${local.aiops_webhook_secret}/token"
+                  }
+                }
+              }]
+            },
+          ]
+        }
+      }
+    })] : [],
+  )
 
   # No application may deploy into the AIOps layer's namespace (the GitOps module's deny list)
   aiops_denied_namespaces = var.enable_aiops ? ["aiops"] : []
@@ -61,7 +112,10 @@ module "aiops" {
   source = "./modules/aiops"
   count  = var.enable_aiops ? 1 : 0
 
-  settings = var.aiops
+  settings            = var.aiops
+  cluster_name        = var.cluster_name
+  region              = var.region
+  webhook_secret_name = local.aiops_webhook_secret
   # one(): null when observability is off; then this module has no instance either (the validation above)
   monitoring_namespace = one(module.observability[*].namespace)
 
@@ -73,4 +127,9 @@ module "aiops" {
 output "aiops_otlp_endpoint" {
   description = "Where an app with the OpenTelemetry SDK sends its traces: OTEL_EXPORTER_OTLP_ENDPOINT (OTLP over HTTP). Apps without the SDK need nothing: Beyla traces them."
   value       = var.enable_aiops ? module.aiops[0].otlp_endpoint : null
+}
+
+output "aiops_analyzer_recent_command" {
+  description = "How to read the Alertmanager notifications the analyzer received (null without an analyzer)."
+  value       = var.enable_aiops ? module.aiops[0].analyzer_recent_command : null
 }
