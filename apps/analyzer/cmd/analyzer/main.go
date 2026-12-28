@@ -35,6 +35,7 @@ const usage = `usage:
   analyzer score  -in <collection> [-set dev|holdout] -answers <answers>
   analyzer serve  [-listen :8080] [-keep 50] [-prometheus URL] [-loki URL] [-tempo URL] [-kube-api URL]
                   [-settle 60s] [-lookback 30m] [-method rules|model] [-model-id ...] [-max-calls-per-hour 20]
+                  [-record <dir>] [-keep-snapshots 30]
                   (the webhook token in ANALYZER_WEBHOOK_TOKEN)
   analyzer -version`
 
@@ -106,6 +107,8 @@ func main() {
 		fs.IntVar(&o.maxTokens, "max-tokens", 800, "the longest answer, in tokens (model)")
 		fs.Float64Var(&o.cfg.PriceIn, "price-in", 0.06, "USD per million input tokens, for the log line's cost")
 		fs.Float64Var(&o.cfg.PriceOut, "price-out", 0.24, "USD per million output tokens")
+		fs.StringVar(&o.cfg.RecordDir, "record", "", "save each analysis' snapshot and diagnosis here (empty: no recording)")
+		fs.IntVar(&o.cfg.KeepSnapshots, "keep-snapshots", 30, "keep the newest this many recordings")
 		_ = fs.Parse(os.Args[2:])
 		o.cfg.Keep = *keep
 		if err := serve(*listen, os.Getenv("ANALYZER_WEBHOOK_TOKEN"), *keep, o); err != nil {
@@ -162,8 +165,13 @@ func serve(listen, token string, keep int, o serveOptions) error {
 	analysis := live.New(o.cfg, collect.New(o.sources, limits), log)
 	h.OnNotification(analysis.Notify)
 	h.Route("/diagnoses", analysis.Diagnoses)
+	if o.cfg.RecordDir != "" {
+		h.Route("/snapshots", analysis.Snapshots)
+		h.Route("/snapshots/{id}", analysis.Snapshot)
+	}
 	log.Info("live analysis", "method", o.method, "prometheus", o.sources.Prometheus != "", "loki", o.sources.Loki != "",
-		"tempo", o.sources.Tempo != "", "kubernetes", o.sources.Kube != nil, "settle", o.cfg.Settle.String())
+		"tempo", o.sources.Tempo != "", "kubernetes", o.sources.Kube != nil, "settle", o.cfg.Settle.String(),
+		"record", o.cfg.RecordDir)
 
 	srv := &http.Server{
 		Addr:              listen,

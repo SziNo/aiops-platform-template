@@ -52,3 +52,6 @@ Thumbs.db
 
 # The AIOps alerts' unit test renders its rules file here (CI, or by hand): generated, not kept
 terraform/platform/modules/aiops/tests/rules.yaml
+
+# The analyzer's recordings downloaded by scripts/aiops-snapshot.sh: real logs of a live cluster, never committed
+recordings/

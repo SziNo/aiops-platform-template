@@ -39,6 +39,8 @@ type Config struct {
 	Limits          pipeline.ModelOptions
 	PriceIn         float64 // USD per million tokens, for the log line's cost
 	PriceOut        float64
+	RecordDir       string // "" = no recording; else each analysis' snapshot and diagnosis are saved here
+	KeepSnapshots   int    // the newest this many recordings are kept, older ones deleted
 }
 
 // Result is one live diagnosis with what it was made from.
@@ -55,6 +57,7 @@ type Result struct {
 	Tokens     llm.Usage           `json:"tokens"`
 	Diagnosis  diagnosis.Diagnosis `json:"diagnosis"`
 	Incomplete bool                `json:"incomplete,omitempty"` // the timeout cut the analysis short
+	Recorded   bool                `json:"recorded,omitempty"`   // the snapshot is saved (GET /snapshots/<incident>)
 }
 
 type pending struct {
@@ -142,6 +145,13 @@ func (l *Live) analyze(groupKey string) {
 		}
 	}
 	res.Incomplete = ctx.Err() != nil
+	if l.cfg.RecordDir != "" {
+		if err := l.record(inc, res); err != nil {
+			res.Warnings = append(res.Warnings, "record: "+err.Error())
+		} else {
+			res.Recorded = true
+		}
+	}
 
 	l.mu.Lock()
 	l.results = append(l.results, res)

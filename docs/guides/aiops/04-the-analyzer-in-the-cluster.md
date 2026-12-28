@@ -86,7 +86,7 @@ On a live cluster (phase P7):
 ```bash
 kubectl -n aiops get deploy analyzer                       # 1/1
 kubectl -n aiops logs deploy/analyzer                      # "listening", then a "notification" line per alert group
-terraform -chdir=terraform/platform output -raw aiops_analyzer_recent_command   # then run what it prints
+./scripts/aiops-snapshot.sh diagnoses                     # what the analyzer made of them (P5a, P5b)
 ```
 
 Alertmanager's Watchdog alert always fires, and goes to `null`: the first notification the analyzer gets is a real

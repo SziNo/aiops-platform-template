@@ -10,9 +10,9 @@ Two things a project can do with it, and they are independent:
 > **Status:** the analyzer's offline part works today (phases P2-P3: `replay` and `score`, with the rules or the
 > model). The telemetry is in the platform (P4a: traces with no change in the app, the metrics made from them, the
 > general alerts), and so is the live analysis (P4b-P5a: every Alertmanager notification becomes a diagnosis, from
-> the metrics, logs, traces and changes around it); none of it is tried on a live cluster yet. Saving live snapshots
-> (`record`) comes with phase P5b; until then the sections marked _(planned)_ describe the target, not something you
-> can run.
+> the metrics, logs, traces and changes around it), each one recorded as a snapshot and shown on the AIOps dashboard
+> (P5b); none of it is tried on a live cluster yet. The fault scenarios come with phase P6; until then the sections
+> marked _(planned)_ describe the target, not something you can run.
 
 ## 1. Have its incidents analyzed
 
@@ -49,12 +49,13 @@ Each of these makes the diagnosis better, and none is required:
 | **its own metrics** (`/metrics` and a PodMonitor in its folder) | numbers the traces do not have: queue depths, pool sizes, business counters                                                                                                                                                                                                |
 | **the same service name everywhere** (`service.name`)           | the analyzer joins the alerts, logs, traces and metrics of a service by its name                                                                                                                                                                                           |
 
-### Checking that it works _(planned, P5)_
+### Checking that it works
 
 1. Deploy the app (merge its folder).
 2. Check that its services show up in Tempo's service graph and its logs in Loki (`./scripts/ui.sh grafana`).
-3. **Cause one alert on purpose** (an error, a slow call, a killed pod) and read the analyzer's report: a Grafana
-   annotation on the dashboards, and the report itself. An alert that never fired has never been tested.
+3. **Cause one alert on purpose** (an error, a slow call, a killed pod) and read the analyzer's diagnosis: the
+   **AIOps: alerts and diagnoses** dashboard in Grafana (a line per diagnosis, a mark on the time axis), or
+   `./scripts/aiops-snapshot.sh diagnoses`. An alert that never fired has never been tested.
 
 ## 2. Measure how well it is analyzed (optional)
 
@@ -89,11 +90,11 @@ The formats, field by field: [formats.md](formats.md). Two working examples to c
 
 ### Where the incidents can come from
 
-| Source                                                                                                               | Good for                                                     |
-| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| hand-written snapshots, like the examples                                                                            | checking that the files are read; not a real measurement     |
-| faults injected on purpose, while a recorder saves what the platform saw                                             | a real measurement: you know the cause because you caused it |
-| real incidents, saved by the live analyzer as snapshots _(planned, P5)_, with the truth written after the postmortem | the most honest test: incidents nobody planned               |
+| Source                                                                                                                         | Good for                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| hand-written snapshots, like the examples                                                                                      | checking that the files are read; not a real measurement     |
+| faults injected on purpose, while the live analyzer records what the platform saw (the scenarios: _planned, P6_)               | a real measurement: you know the cause because you caused it |
+| real incidents, recorded by the live analyzer (`./scripts/aiops-snapshot.sh get <id>`), the truth written after the postmortem | the most honest test: incidents nobody planned               |
 
 ### Running it
 

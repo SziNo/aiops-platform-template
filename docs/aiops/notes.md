@@ -292,3 +292,34 @@ ReplicaSets, the Argo CD commit, the OOM kill, the node events, a failing source
 span ids in base64), the live analysis (one analysis per group, resolved-only ignored, the budget and its renewal,
 newest first), golangci-lint, a local `serve` run. **Not tested yet:** the real APIs' answers (TraceQL above all):
 the live run (P7).
+
+## Phase 5b: recordings and the dashboard
+
+**What was done**
+
+- `snapshot.Write`: an incident written as a snapshot folder, read back the same (a round-trip test on the examples).
+- `analyzer serve -record <dir> -keep-snapshots 30`: after each analysis, its snapshot and the live diagnosis;
+  `GET /snapshots` and `GET /snapshots/{id}` (a `.tar.gz` with `snapshot/<id>/` and `answers/<id>.json`).
+- `scripts/aiops-snapshot.sh`: list, get, get-all, diagnoses (the port-forward and the token done for you);
+  `recordings/` is git-ignored.
+- The Deployment: an `emptyDir` for the recordings (1 GiB at most), the record flags.
+- The AIOps dashboard (`modules/aiops/dashboards/aiops-overview.json`): the diagnoses from Loki, as rows and as
+  marks on the time axis; the general alerts firing; the RED series per service.
+- The long `aiops_analyzer_recent_command` output is gone: the script does it.
+- [docs/guides/aiops/06-recordings-and-the-dashboard.md](../guides/aiops/06-recordings-and-the-dashboard.md).
+
+**Why: the decisions**
+
+| Decision                      | Chosen                                                         | Instead of                                                                                                              |
+| ----------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Where the recordings live     | an `emptyDir` in the pod, downloaded on demand                 | S3: survives a teardown, but a bucket, a role and something left behind after every lab; a PVC: an EBS volume to delete |
+| The format                    | the platform's snapshot format, by the package that reads it   | a raw dump of the sources' answers: a second format to convert, and `replay` would not read it                          |
+| The download's layout         | `snapshot/<id>/` and `answers/<id>.json`                       | one folder with both: the answers would sit inside a collection, where the scorer must never find them                  |
+| Redaction of recordings       | none, stated in the guide and the script                       | redacting at write time: a replay would see different data than the live analysis did                                   |
+| Where the person sees it      | a Grafana dashboard reading the analyzer's log lines from Loki | a new store or a chat integration: one more component, and Grafana is already where the alerts and the numbers are      |
+| Data sources in the dashboard | drop-downs (template variables)                                | fixed ids: the Loki data source of the template has none, so the dashboard would break on another install               |
+
+**Tested without a cluster:** the round trip of both examples, recording with pruning (2 of 3 kept), the download
+read back by `snapshot.Read` and `diagnosis.Read`, bad ids refused; a local `serve` run recording and downloading;
+shellcheck; the dashboard JSON parses. **Not tested yet:** the dashboard in a real Grafana (the panels' queries) and
+the volume: the live run (P7).
