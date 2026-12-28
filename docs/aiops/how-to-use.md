@@ -101,6 +101,10 @@ go run ./cmd/analyzer replay -in <collection> -set dev -out /tmp/naive -method n
 go run ./cmd/analyzer score  -in <collection> -set dev -answers /tmp/naive
 ```
 
+- **With the model** (Amazon Nova through Bedrock: your AWS profile needs `bedrock:InvokeModel` on the inference
+  profile; a call costs a fraction of a cent):
+  `go run ./cmd/analyzer replay -in <collection> -set dev -out /tmp/model -method model -max-calls 50`. The log
+  reports the calls, the tokens, the cost, and every answer that fell back to the rules, with the reason.
 - **The yardstick:** `naive` blames the first alert's service and the last deploy. The analyzer is worth something
   only if it beats it clearly.
 - **`holdout` once, at the end:** change rules and prompts while looking at `dev` only. The report shows `holdout`
