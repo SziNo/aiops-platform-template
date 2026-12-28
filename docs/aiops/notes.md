@@ -92,3 +92,31 @@ its safety, how it is measured, what the platform gets, the app contract, the de
 The first draft of this phase read one project's dataset directly. It was thrown away before it was committed: the
 platform must not know any application. A project that wants its recordings scored exports them in these formats; the
 README says how.
+
+## Phase 2b: the scorer, the rules, replay
+
+**What was done**
+
+- `internal/diagnosis` (the answer's format and its validation), `internal/truth`, `internal/score` (the platform's
+  scorer, by the rules of formats.md), `internal/pipeline` (`Naive`, the yardstick, and `Rules`, steps 1-3 with no
+  model), `internal/run` and the two commands, `analyzer replay` and `analyzer score`.
+- [docs/guides/aiops/01-the-analyzer.md](../guides/aiops/01-the-analyzer.md): the first AIOps guide, beside the
+  platform's guides (they stay as they are; the AIOps ones get their own folder, and an existing guide gets a few lines
+  where AIOps touches it).
+- On the hand-written examples: rules 100, naive 71.5.
+
+**Why: the decisions**
+
+| Decision                     | Chosen                                                                                 | Instead of                                                                                            |
+| ---------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| The first method             | rules, with points per signal                                                          | the model first: no number to beat, and no way to tell whether the model adds anything                |
+| Where the cause is           | the deepest failing span, the most own time in slow traces, downstream of the alerting | the first alert's service (the naive method): the first alert is usually a symptom                    |
+| The evidence                 | every signal used gets an id, and the cause cites them                                 | an explanation in prose only: a person could not check it, and the model step could not be held to it |
+| The scorer's report          | `dev` incident by incident, `holdout` only as an average                               | every result: seeing holdout's single results is the first step of tuning on them                     |
+| An invalid or missing answer | 0 points, and counted                                                                  | skipped: an analyzer that fails on hard incidents would look better than one that tries               |
+| The verdict's penalty        | -50 times the verdict's confidence                                                     | a flat -50: "I am not sure there is an incident" should cost less than a confident mistake            |
+
+**What this does not prove yet.** The points of the rules were written before any recorded collection was scored, and
+the examples were written by hand: 100 on them shows that every signal is read and the scorer works end to end. The
+real measure is a recorded collection with many incidents; a project exports one in the platform's formats, and the
+rules are tuned on its `dev` set.
