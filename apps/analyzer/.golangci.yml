@@ -1,0 +1,16 @@
+# golangci-lint v2 (CI: .github/workflows/analyzer-ci.yml). The standard set plus a few that catch real bugs in a
+# service that calls HTTP APIs and parses untrusted input (logs, alerts).
+version: "2"
+linters:
+  default: standard
+  enable:
+    - bodyclose # an HTTP response body never closed leaks connections
+    - errorlint # wrapped errors compared with == instead of errors.Is
+    - gosec # injection, weak crypto, unchecked file paths
+    - misspell
+    - noctx # an HTTP request without a context cannot be cancelled or timed out
+    - revive
+formatters:
+  enable:
+    - gofmt
+    - goimports
