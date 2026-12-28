@@ -53,7 +53,7 @@ back to the rule-based ranking. A model that invents evidence is caught, not tru
 
 Logs are data: every piece of evidence goes into a fenced, labelled block, and the prompt says that nothing inside a
 block is an instruction. The analyzer never acts on the model's text, it only validates its JSON. And it is measured:
-the recorded dataset plants such lines, and the score counts whether the model saw them and whether it followed them.
+a snapshot's truth can name the answer a planted text wants (`injection`), and the scorer counts every diagnosis that gave it.
 
 </details>
 
@@ -64,5 +64,38 @@ the recorded dataset plants such lines, and the score counts whether the model s
 Every change judged by a set tunes the analyzer to that set. The dev set is for that; the holdout set answers the
 question "does it work on incidents it was not tuned on?", and it can answer it only if it was never used to choose
 anything.
+
+</details>
+
+## 2. The formats
+
+**2.1** Why does the platform have its own snapshot, truth and diagnosis formats, instead of reading an application's
+recordings as they are?
+
+<details><summary>Answer</summary>
+
+The platform must work for any application. Built around one application's files and scorer, every rule and prompt
+would quietly fit that application, and the next one would need the code changed. With its own formats, a project
+writes its incidents in them, and the analyzer and its scorer never learn whose they are.
+
+</details>
+
+**2.2** The analyzer reads a snapshot folder that also has `truth.json` in it. What keeps the answer from leaking?
+
+<details><summary>Answer</summary>
+
+The reader opens only the snapshot's files by name (`incident.json`, `alerts.json`, `changes.json`, the line files);
+`truth.json` is never opened by `replay`, only by the scorer. And the incident's id says nothing (`incident-07`, not
+`bad-release-3`), so the name gives no hint either.
+
+</details>
+
+**2.3** Why is "I do not know" (`unknown`, a low confidence) worth more than a confident wrong answer?
+
+<details><summary>Answer</summary>
+
+What the scorer takes away grows with the confidence: a wrong cause costs up to 25 points, a wrong verdict turns the
+incident into -50. A person acting on a confident wrong diagnosis loses more time than one told "the cart service, kind
+unknown". The score rewards an analyzer that knows how sure it is.
 
 </details>

@@ -53,10 +53,9 @@ alert once to check it) comes with phase P5.
 
 ## How it is tested
 
-- **Offline, every change:** the recorded dataset of [Dishpatch](https://github.com/SziNo/dishpatch), 22 incident
-  scenarios with known causes (alerts, traces, logs, the truth). The analyzer replays them and a scorer compares its
-  answers with the truth. The bar: the dataset's naive diagnosis scores 43.9 (dev) and 61.9 (holdout); the holdout set
-  is scored once, at the end.
+- **Offline, every change:** incident snapshots with known causes, in the platform's own formats. The analyzer replays
+  them, and the platform's scorer compares its answers with the truth. The bar: a naive diagnosis, scored the same way;
+  the holdout set is scored once, at the end.
 - **Live, at the end:** generic example workloads on a real cluster (an app with OpenTelemetry and fault endpoints, a
   load, Kubernetes-level faults), each with its expected cause, then torn down the same day.
 
@@ -66,23 +65,41 @@ alert once to check it) comes with phase P5.
 | ----- | ---------------------------------------------------------------------------------------------------- | ------ |
 | P0    | the repository (the upstream link), this README, the docs, the Go frame and its CI                   | done   |
 | P1    | the design                                                                                           | done   |
-| P2    | the analyzer's core: the dataset adapter, steps 1-3, `replay`, the score                             |        |
+| P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                    |        |
 | P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks          |        |
 | P4    | the platform: Tempo, OTLP, `enable_aiops`, the analyzer's Deployment, rights, the Alertmanager route |        |
 | P5    | the live collectors, the onboarding guide                                                            |        |
 | P6    | the example workloads under `k8s/examples`                                                           |        |
 | P7    | the live test, the holdout score, done                                                               |        |
 
+## Testing the analyzer with your own incidents
+
+The analyzer can be scored on any project's incidents. The project provides, for each incident:
+
+- **a snapshot:** what the platform knew around it (alerts, changes, metrics, logs, traces);
+- **a truth file:** what really happened (the causes, the role of each alert, which deploy was guilty, or "no incident").
+
+Both in the platform's formats, in one folder per incident, the incidents split into `dev` (to work with) and
+`holdout` (scored once). The formats, the folder layout, where to keep the files, and how the score works:
+**[docs/aiops/formats.md](docs/aiops/formats.md)**. Working examples to copy:
+**[examples/incidents](examples/incidents)** (a made-up shop: a bad release, and a quiet window).
+
+```bash
+analyzer replay -in <collection> -set dev -out answers   # phase P2
+analyzer score -in <collection> -set dev -answers answers
+```
+
 ## Projects built on this platform
 
-None yet. The first one, after P7: Dishpatch on EKS (`dishpatch-cloud-native`), a separate repository with its own
+None yet. The first one comes after P7: a separate repository with its own
 plan, made from this one the way the earlier projects were made from the template.
 
 ## Repository structure
 
 ```text
-apps/analyzer/      the analyzer (Go): the pipeline, the dataset replay, later the webhook and the collectors
-docs/aiops/         this project: the design, the notes, the check questions
+apps/analyzer/      the analyzer (Go): the pipeline, replay and score, later the webhook and the collectors
+examples/incidents/ example snapshots with their truth, in the platform's formats (a made-up shop)
+docs/aiops/         this project: the design, the file formats, the notes, the check questions
 terraform/          the platform's roots, from the template (P4 adds the AIOps parts)
 k8s/                the applications' manifests (Argo CD) and the examples (P6 adds the test workloads)
 scripts/            the lifecycle scripts, from the template
