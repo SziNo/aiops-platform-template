@@ -99,3 +99,27 @@ incident into -50. A person acting on a confident wrong diagnosis loses more tim
 unknown". The score rewards an analyzer that knows how sure it is.
 
 </details>
+
+## 3. Using it
+
+**3.1** A team asks what it must change in its application to have the AIOps platform analyze it. What is the answer,
+and what would make the diagnosis better?
+
+<details><summary>Answer</summary>
+
+Nothing in the code: deploying it as a folder under `k8s/apps/<app>/` is enough. The platform collects the logs,
+traces the app with zero-code instrumentation, derives request rate, errors and latency from the traces, discovers who
+calls whom, alerts in general terms and watches Kubernetes and Argo CD. JSON logs with a trace id, the OpenTelemetry
+SDK, the app's own alert rules with runbooks, and its own metrics are extras: each gives the analyzer more evidence.
+
+</details>
+
+**3.2** Is the scorer needed for the analyzer to work on an application?
+
+<details><summary>Answer</summary>
+
+No. The scorer is a quality check: it compares the analyzer's answers with incidents whose cause is known. A project
+that wants that number provides snapshots and truth files in the platform's formats; one that does not, still has its
+incidents analyzed.
+
+</details>

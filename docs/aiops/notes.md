@@ -120,3 +120,24 @@ README says how.
 the examples were written by hand: 100 on them shows that every signal is read and the scorer works end to end. The
 real measure is a recorded collection with many incidents; a project exports one in the platform's formats, and the
 rules are tuned on its `dev` set.
+
+## The usage guide, and the smaller app contract
+
+**What was done**
+
+- [how-to-use.md](how-to-use.md): the user's guide, linked from the README. It separates the two uses: having an app's
+  incidents analyzed (required: almost nothing) and measuring how well it is analyzed (optional, a quality check).
+- The app contract shrank to one required line (deployed as a folder under `k8s/apps/<app>/`); JSON logs, the
+  OpenTelemetry SDK, own alerts, runbooks and metrics became optional extras.
+- The design's P4 got the zero-code telemetry, and three new open questions: the zero-code tracer, general alert
+  thresholds, and where recorded test incidents come from.
+
+**Why**
+
+| Decision                 | Chosen                                                                        | Instead of                                                                                               |
+| ------------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| What an app must do      | be deployed the platform's way; everything else optional                      | five required things (SDK, JSON logs, metrics, rules, runbooks): every team pays before it gets anything |
+| Traces without code      | zero-code instrumentation (the OpenTelemetry Operator or Beyla, P4)           | the SDK required: the deepest traces, but a code change in every service of every app                    |
+| Alerts without app rules | general rules on Tempo's span metrics, per service                            | only the app's own rules: an app without rules would never be analyzed                                   |
+| The usage guide          | its own file, `docs/aiops/how-to-use.md`, summarized and linked in the README | all in the README: the README is the front page; the guide is long and grows with every phase            |
+| Test incidents           | recorded collections from more than one source, tuned on `dev` only           | one collection: the analyzer would quietly fit one application                                           |
