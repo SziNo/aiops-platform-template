@@ -186,18 +186,19 @@ optional extra that makes the diagnosis better ([how-to-use.md](how-to-use.md)):
 
 ## Phases
 
-| Phase | What                                                                                                   | AWS        |
-| ----- | ------------------------------------------------------------------------------------------------------ | ---------- |
-| P0    | the repository (upstream link), the README, the docs, the Go frame and its CI                          | no         |
-| P1    | this design                                                                                            | no         |
-| P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                      | no         |
-| P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks; scored    | Bedrock    |
-| P4a   | the telemetry: Tempo, its metrics-generator, Beyla, the general alerts, `enable_aiops`                 | no (plans) |
-| P4b   | the analyzer in the cluster: its webhook, the Deployment, rights, Pod Identity, the Alertmanager route | no (plans) |
-| P5    | the live collectors (Prometheus, Loki, Tempo, Kubernetes, Argo CD) into the same data model            | no (tests) |
-| P6    | the example workloads under `k8s/examples`: an app with OTel and fault endpoints, the scenarios        | no         |
-| P7    | the live test with its checklist, the holdout score, the READMEs, the link in the template; done       | yes        |
-| later | anomalies without a model (z-score, `predict_linear`); a fix proposed as a pull request                | -          |
+| Phase | What                                                                                                            | AWS        |
+| ----- | --------------------------------------------------------------------------------------------------------------- | ---------- |
+| P0    | the repository (upstream link), the README, the docs, the Go frame and its CI                                   | no         |
+| P1    | this design                                                                                                     | no         |
+| P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                               | no         |
+| P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks; scored             | Bedrock    |
+| P4a   | the telemetry: Tempo, its metrics-generator, Beyla, the general alerts, `enable_aiops`                          | no (plans) |
+| P4b   | the analyzer in the cluster: its webhook, the Deployment, rights, Pod Identity, the Alertmanager route          | no (plans) |
+| P5a   | the live collectors (Prometheus, Loki, Tempo, Kubernetes, Argo CD) into the same data model; the live diagnosis | no (tests) |
+| P5b   | the `record` mode (snapshots in the platform's format), the diagnosis where the on-call person sees it          | no (tests) |
+| P6    | app-independent fault scenarios that write `truth.json` themselves; the example workload in `k8s/examples`      | no         |
+| P7    | a short live run on the example workload (the loop works; not a measurement), the READMEs; done                 | yes        |
+| later | anomalies without a model (z-score, `predict_linear`); a fix proposed as a pull request                         | -          |
 
 After P7 the platform is declared done. A project on it is a
 separate repository with its own plan, made from this one the way projects are made from the template.

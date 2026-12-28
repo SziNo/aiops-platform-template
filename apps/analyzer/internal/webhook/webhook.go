@@ -92,6 +92,21 @@ type Handler struct {
 	mu     sync.Mutex
 	recent []Received // the newest last
 	total  int
+
+	hook   func(Received)              // called with every accepted notification (the live analysis)
+	routes map[string]http.HandlerFunc // more token-protected routes (the live analysis' GET /diagnoses)
+}
+
+// OnNotification sets the function called with every accepted notification, after it is kept. It must not block:
+// Alertmanager waits for the answer.
+func (h *Handler) OnNotification(f func(Received)) { h.hook = f }
+
+// Route adds a GET route that needs the token, like /recent.
+func (h *Handler) Route(path string, f http.HandlerFunc) {
+	if h.routes == nil {
+		h.routes = map[string]http.HandlerFunc{}
+	}
+	h.routes[path] = f
 }
 
 // New returns a handler that accepts requests with this token and keeps the last keep notifications.
@@ -123,6 +138,15 @@ func (h *Handler) Mux() *http.ServeMux {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "ok\n")
 	})
+	for path, f := range h.routes {
+		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
+			if !h.authorized(r) {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			f(w, r)
+		})
+	}
 	return mux
 }
 
@@ -165,6 +189,9 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) {
 	sort.Strings(names)
 	h.log.Info("notification", "status", n.Status, "alerts", len(n.Alerts), "truncated", n.TruncatedAlerts,
 		"group", n.GroupLabels, "names", names)
+	if h.hook != nil {
+		h.hook(got)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

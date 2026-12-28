@@ -217,3 +217,35 @@ restarted later may pull a different image than the others. Nobody can tell from
 the commit SHA, a new image is a new Deployment spec, a rollout, and a line in the history.
 
 </details>
+
+## 7. The live analysis
+
+**7.1** Alertmanager sends the same alert group three times in two minutes as new alerts join it. How many analyses
+run, and with which alerts?
+
+<details><summary>Answer</summary>
+
+One. The first notification starts the settle wait (60 seconds by default); the next two only replace the group's
+alert list, because Alertmanager always sends the whole group. When the wait ends, the newest list is analyzed.
+
+</details>
+
+**7.2** How does the analyzer know that `cart` was rolled back, when a rollback creates no new ReplicaSet?
+
+<details><summary>Answer</summary>
+
+Each version of a Deployment is a ReplicaSet with a revision number. A rollback makes an older ReplicaSet the current
+one again, with a new, higher revision: so the newest revision belongs to a ReplicaSet created earlier than the one
+before it. Its time is not its creation time, but the moment the Deployment's `Progressing` condition was updated.
+
+</details>
+
+**7.3** Tempo is down during an incident. What does the person on call get?
+
+<details><summary>Answer</summary>
+
+A diagnosis anyway, from the metrics, the logs and the changes, with a warning that says Tempo failed. Without
+traces the rules have no topology and no "errors start here" signal, so the ranking leans on the deploys, the events
+and the error logs; the warning tells the reader why the diagnosis may be less sure.
+
+</details>

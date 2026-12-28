@@ -151,3 +151,39 @@ func TestShortTokenRefused(t *testing.T) {
 		t.Fatal("a short token was accepted")
 	}
 }
+
+func TestTheHookAndTheExtraRoutes(t *testing.T) {
+	h, err := New(token, 2, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []Received
+	h.OnNotification(func(r Received) { got = append(got, r) })
+	h.Route("/diagnoses", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "[]") })
+	s := httptest.NewServer(h.Mux())
+	t.Cleanup(s.Close)
+
+	if code := post(t, s, "Bearer "+token, notification); code != http.StatusNoContent {
+		t.Fatalf("status %d", code)
+	}
+	if code := post(t, s, "", notification); code != http.StatusUnauthorized {
+		t.Fatalf("status %d", code)
+	}
+	if len(got) != 1 || len(got[0].Alerts) != 2 {
+		t.Fatalf("the hook got %+v", got)
+	}
+	for auth, want := range map[string]int{"": http.StatusUnauthorized, "Bearer " + token: http.StatusOK} {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, s.URL+"/diagnoses", nil)
+		if auth != "" {
+			req.Header.Set("Authorization", auth)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != want {
+			t.Fatalf("/diagnoses with %q: %d", auth, res.StatusCode)
+		}
+	}
+}

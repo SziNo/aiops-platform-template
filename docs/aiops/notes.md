@@ -256,5 +256,39 @@ merge settings, the `protect-main` ruleset. Two changes here:
 log lines, the stop); the workflow (actionlint, zizmor); the Terraform formatting. **Not tested yet:** the image build
 (CI does it), the Deployment, Pod Identity, Alertmanager's route: the live test (P7).
 
-**After the first merge:** make the GHCR package public once (the guide's "Check it"), and run
+**After the first merge:** the GHCR package came out public by itself (it is linked to this public repository; from
+a private repository it would have to be changed once, the guide's "Check it"), and run
 `./scripts/github-setup.sh` again: `analyzer-image` is a required check now too.
+
+## Phase 5a: the live analysis
+
+**What was done**
+
+- `internal/collect`: Prometheus (the AIOps recording rules), Loki (the error-looking lines, each read as JSON, logfmt
+  or text), Tempo (failed and slow traces, OTLP JSON), and a small read-only Kubernetes client (deployments,
+  ReplicaSets, pods, events, node events, Argo CD Applications), all into `model.Incident`. Every source optional.
+- `internal/live`: one analysis per alert group after a settle wait, the window, the rules, the model within an
+  hourly budget, a JSON log line and `GET /diagnoses`.
+- `analyzer serve`: the source flags, `-method`, `-max-calls-per-hour`; in the cluster the Deployment passes them
+  (`model_calls_per_hour` in the tfvars, 0 = the rules alone).
+- [docs/guides/aiops/05-the-live-analysis.md](../guides/aiops/05-the-live-analysis.md); the GHCR wording in 04
+  corrected (a package linked to a public repository comes out public).
+
+**Why: the decisions**
+
+| Decision               | Chosen                                                               | Instead of                                                                                                               |
+| ---------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| The Kubernetes client  | plain HTTP GETs with the service account token, six lists            | client-go: dozens of modules (and their vulnerabilities to follow) for six read requests                                 |
+| Deploys                | from the ReplicaSets (one per version) and the Progressing condition | the events (`ScalingReplicaSet`): EKS keeps events for an hour, and they say nothing about what changed                  |
+| Commits                | Argo CD's sync history, matched within two minutes                   | reading git: the analyzer would need the repository and its credentials                                                  |
+| Log fields             | read by the analyzer, at query time                                  | parsing in Alloy (the design's plan): an edit of the template's Alloy config, and it would not help lines already stored |
+| Which lines            | only the error-looking ones, filtered by Loki                        | all lines of the window: thousands of lines over the network for a count and two examples                                |
+| One analysis per group | a settle wait, then the newest alert list                            | one per notification: Alertmanager re-sends a group as it changes, each would cost a collection and a model call         |
+| The model's cost       | an hourly budget in calls, the rules beyond it                       | no limit: an alert storm would turn into a Bedrock bill                                                                  |
+| A failing source       | a warning, the analysis goes on                                      | no diagnosis: the person on call gets nothing because Tempo was restarting                                               |
+
+**Tested without a cluster:** the collectors against fakes of all four sources (the deploy and rollback from the
+ReplicaSets, the Argo CD commit, the OOM kill, the node events, a failing source as a warning, the log formats, the
+span ids in base64), the live analysis (one analysis per group, resolved-only ignored, the budget and its renewal,
+newest first), golangci-lint, a local `serve` run. **Not tested yet:** the real APIs' answers (TraceQL above all):
+the live run (P7).

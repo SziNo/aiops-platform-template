@@ -24,6 +24,7 @@ variable "aiops" {
     tempo_volume_gi       = number
     analyzer_image        = string # ghcr.io/<owner>/<repo>/analyzer:<git sha> (analyzer-image.yml); "" = no analyzer
     bedrock_model_id      = string # the model the analyzer may call, e.g. the EU inference profile of Amazon Nova Lite
+    model_calls_per_hour  = number # the live analysis' model budget; 0 = the rules alone, no Bedrock call at all
     alerts = object({
       error_ratio             = number # the share of failing requests that alerts (0.05 = 5 %)
       latency_p95_seconds     = number # the p95 latency floor: slower than this ...
@@ -50,6 +51,11 @@ variable "aiops" {
       !endswith(var.aiops.analyzer_image, ":latest")
     )
     error_message = "aiops.analyzer_image must be \"\" or an image with a tag or digest (not :latest), e.g. ghcr.io/<owner>/<repo>/analyzer:<git sha>."
+  }
+
+  validation {
+    condition     = var.aiops.model_calls_per_hour >= 0 && var.aiops.model_calls_per_hour <= 600
+    error_message = "aiops.model_calls_per_hour must be between 0 (the rules alone) and 600."
   }
 
   validation {

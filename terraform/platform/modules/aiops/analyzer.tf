@@ -1,6 +1,7 @@
 # ==========================================================================================
-# The analyzer in the cluster (phase P4b). Today it receives Alertmanager's notifications and keeps them (its
-# webhook); phase P5 adds the collectors and the analysis. Everything it will need is set up here already:
+# The analyzer in the cluster (phases P4b, P5a). It receives Alertmanager's notifications (its webhook), collects
+# the window around them from Prometheus, Loki, Tempo and the Kubernetes API, and diagnoses it (the rules, then the
+# model within its hourly budget). What it needs:
 #   - a webhook token: Alertmanager sends it, the analyzer checks it. The cluster does not enforce NetworkPolicies
 #     (the VPC CNI's policy agent is off in the template), so the token, not the network, keeps other pods out.
 #   - read-only Kubernetes rights for the collectors: pods, events, workloads, Argo CD Applications; NO Secrets.
@@ -213,7 +214,16 @@ resource "kubernetes_deployment_v1" "analyzer" {
         container {
           name  = local.analyzer_name
           image = var.settings.analyzer_image
-          args  = ["serve", "-listen", ":8080"]
+          # The live analysis (phase P5a): the sources it reads, and the model's budget (0: the rules alone)
+          args = [
+            "serve", "-listen", ":8080",
+            "-prometheus", local.prometheus,
+            "-loki", local.loki,
+            "-tempo", local.tempo_query,
+            "-method", var.settings.model_calls_per_hour > 0 ? "model" : "rules",
+            "-model-id", var.settings.bedrock_model_id,
+            "-max-calls-per-hour", tostring(var.settings.model_calls_per_hour),
+          ]
 
           port {
             name           = "http"
@@ -229,7 +239,7 @@ resource "kubernetes_deployment_v1" "analyzer" {
               }
             }
           }
-          # For the model step (P5): the SDK reads the region from here; the credentials come from Pod Identity
+          # For the model step: the SDK reads the region from here; the credentials come from Pod Identity
           env {
             name  = "AWS_REGION"
             value = var.region

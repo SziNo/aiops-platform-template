@@ -26,34 +26,35 @@ read the other guides. The CI/CD and the scripts guides assume you know what the
 
 ## The guides
 
-| Folder            | Guide                                                                           | Covers                                                                               |
-| ----------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `infrastructure/` | [00-big-picture.md](infrastructure/00-big-picture.md)                           | the four roots, the order, what depends on what                                      |
-|                   | [01-bootstrap-state.md](infrastructure/01-bootstrap-state.md)                   | the state bucket, the S3 backend, locking, the local override                        |
-|                   | [02-network.md](infrastructure/02-network.md)                                   | VPC, subnets, NAT gateways, the tags controllers look for                            |
-|                   | [03-eks-cluster.md](infrastructure/03-eks-cluster.md)                           | the cluster, the system node group, the `node-role` module, access entries           |
-|                   | [04-addons-pod-identity.md](infrastructure/04-addons-pod-identity.md)           | EKS addons, their order, the `pod-identity-role` module                              |
-|                   | [05-ecr-github-oidc.md](infrastructure/05-ecr-github-oidc.md)                   | ECR repositories, the three CI roles, trust vs permission                            |
-|                   | [06-lb-controller.md](infrastructure/06-lb-controller.md)                       | the official policy, tag conditions, how a load balancer is born                     |
-|                   | [07-karpenter.md](infrastructure/07-karpenter.md)                               | node role, interruption queue, six policies, EC2NodeClass and NodePool               |
-|                   | [08-gateway-storage-metrics.md](infrastructure/08-gateway-storage-metrics.md)   | Envoy Gateway, the gp3 StorageClass, metrics-server                                  |
-|                   | [09-observability.md](infrastructure/09-observability.md)                       | Prometheus, Grafana, Loki, Alloy                                                     |
-|                   | [10-gitops-argocd.md](infrastructure/10-gitops-argocd.md)                       | Argo CD, the AppProject, the ApplicationSet                                          |
-|                   | [11-cost-guardian.md](infrastructure/11-cost-guardian.md)                       | budget, anomaly detection, the leftover check, the AI summary                        |
-|                   | [12-helm-kustomize-terraform.md](infrastructure/12-helm-kustomize-terraform.md) | Helm, Kustomize, and why Terraform installs the charts                               |
-|                   | [13-scaling.md](infrastructure/13-scaling.md)                                   | the HPA and Karpenter together; the alternatives without Karpenter                   |
-| `ci-cd/`          | [01-how-to-think.md](ci-cd/01-how-to-think.md)                                  | how to design CI/CD for infrastructure and for an application                        |
-|                   | [02-the-workflows.md](ci-cd/02-the-workflows.md)                                | the workflows of this repo and how they work together                                |
-|                   | [03-worked-example.md](ci-cd/03-worked-example.md)                              | from zero: an ECR module and its GitHub Actions workflow                             |
-|                   | [04-push-vs-gitops.md](ci-cd/04-push-vs-gitops.md)                              | deploying an app: GitHub Actions (push) or Argo CD (pull), with examples             |
-| `scripts/`        | [01-bash-and-common.md](scripts/01-bash-and-common.md)                          | the bash used in the scripts, every helper of `lib/common.sh`                        |
-|                   | [02-the-scripts.md](scripts/02-the-scripts.md)                                  | each script: what it does, in which order, and why                                   |
-|                   | [03-live-test.md](scripts/03-live-test.md)                                      | the live test: the platform's acceptance checklist, with the third project's results |
-| `aiops/`          | [01-the-analyzer.md](aiops/01-the-analyzer.md)                                  | the AIOps analyzer: snapshot, the three steps, the evidence, the score               |
-|                   | [02-the-model-step.md](aiops/02-the-model-step.md)                              | the model step: the prompt, the fences, the validation, the fallback                 |
-|                   | [03-traces-and-general-alerts.md](aiops/03-traces-and-general-alerts.md)        | traces with no change in the app (Beyla, Tempo), the general alerts per service      |
-|                   | [04-the-analyzer-in-the-cluster.md](aiops/04-the-analyzer-in-the-cluster.md)    | the analyzer's webhook, image, rights, Bedrock role and Alertmanager route           |
-| `questions/`      | [check-questions.md](questions/check-questions.md)                              | questions per topic, the answers folded                                              |
+| Folder            | Guide                                                                           | Covers                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `infrastructure/` | [00-big-picture.md](infrastructure/00-big-picture.md)                           | the four roots, the order, what depends on what                                                  |
+|                   | [01-bootstrap-state.md](infrastructure/01-bootstrap-state.md)                   | the state bucket, the S3 backend, locking, the local override                                    |
+|                   | [02-network.md](infrastructure/02-network.md)                                   | VPC, subnets, NAT gateways, the tags controllers look for                                        |
+|                   | [03-eks-cluster.md](infrastructure/03-eks-cluster.md)                           | the cluster, the system node group, the `node-role` module, access entries                       |
+|                   | [04-addons-pod-identity.md](infrastructure/04-addons-pod-identity.md)           | EKS addons, their order, the `pod-identity-role` module                                          |
+|                   | [05-ecr-github-oidc.md](infrastructure/05-ecr-github-oidc.md)                   | ECR repositories, the three CI roles, trust vs permission                                        |
+|                   | [06-lb-controller.md](infrastructure/06-lb-controller.md)                       | the official policy, tag conditions, how a load balancer is born                                 |
+|                   | [07-karpenter.md](infrastructure/07-karpenter.md)                               | node role, interruption queue, six policies, EC2NodeClass and NodePool                           |
+|                   | [08-gateway-storage-metrics.md](infrastructure/08-gateway-storage-metrics.md)   | Envoy Gateway, the gp3 StorageClass, metrics-server                                              |
+|                   | [09-observability.md](infrastructure/09-observability.md)                       | Prometheus, Grafana, Loki, Alloy                                                                 |
+|                   | [10-gitops-argocd.md](infrastructure/10-gitops-argocd.md)                       | Argo CD, the AppProject, the ApplicationSet                                                      |
+|                   | [11-cost-guardian.md](infrastructure/11-cost-guardian.md)                       | budget, anomaly detection, the leftover check, the AI summary                                    |
+|                   | [12-helm-kustomize-terraform.md](infrastructure/12-helm-kustomize-terraform.md) | Helm, Kustomize, and why Terraform installs the charts                                           |
+|                   | [13-scaling.md](infrastructure/13-scaling.md)                                   | the HPA and Karpenter together; the alternatives without Karpenter                               |
+| `ci-cd/`          | [01-how-to-think.md](ci-cd/01-how-to-think.md)                                  | how to design CI/CD for infrastructure and for an application                                    |
+|                   | [02-the-workflows.md](ci-cd/02-the-workflows.md)                                | the workflows of this repo and how they work together                                            |
+|                   | [03-worked-example.md](ci-cd/03-worked-example.md)                              | from zero: an ECR module and its GitHub Actions workflow                                         |
+|                   | [04-push-vs-gitops.md](ci-cd/04-push-vs-gitops.md)                              | deploying an app: GitHub Actions (push) or Argo CD (pull), with examples                         |
+| `scripts/`        | [01-bash-and-common.md](scripts/01-bash-and-common.md)                          | the bash used in the scripts, every helper of `lib/common.sh`                                    |
+|                   | [02-the-scripts.md](scripts/02-the-scripts.md)                                  | each script: what it does, in which order, and why                                               |
+|                   | [03-live-test.md](scripts/03-live-test.md)                                      | the live test: the platform's acceptance checklist, with the third project's results             |
+| `aiops/`          | [01-the-analyzer.md](aiops/01-the-analyzer.md)                                  | the AIOps analyzer: snapshot, the three steps, the evidence, the score                           |
+|                   | [02-the-model-step.md](aiops/02-the-model-step.md)                              | the model step: the prompt, the fences, the validation, the fallback                             |
+|                   | [03-traces-and-general-alerts.md](aiops/03-traces-and-general-alerts.md)        | traces with no change in the app (Beyla, Tempo), the general alerts per service                  |
+|                   | [04-the-analyzer-in-the-cluster.md](aiops/04-the-analyzer-in-the-cluster.md)    | the analyzer's webhook, image, rights, Bedrock role and Alertmanager route                       |
+|                   | [05-the-live-analysis.md](aiops/05-the-live-analysis.md)                        | from an alert to a diagnosis in the cluster: the collectors, the settle wait, the model's budget |
+| `questions/`      | [check-questions.md](questions/check-questions.md)                              | questions per topic, the answers folded                                                          |
 
 ## How every infrastructure guide is built
 
