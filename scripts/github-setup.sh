@@ -19,6 +19,12 @@ RULESET_NAME="protect-main"
 ENVIRONMENT="production"   # the gha-apply role trusts sub = repo:<owner>/<repo>:environment:production
 ACTIONS_APP_ID=15368       # the GitHub Actions app: required checks must come from it (not from any status API call)
 REQUIRED_CHECKS=(terraform-checks helm-charts workflow-lint terraform-plan) # job names in terraform-pr.yml
+# AIOps: the analyzer's and the general alerts' checks (job names in analyzer-ci.yml)
+REQUIRED_CHECKS+=(analyzer-test analyzer-lint analyzer-vuln alert-rules)
+# AIOps: merge commits are allowed too, ONLY for the pull requests that merge the upstream template (gh pr merge
+# --merge): a squash would turn the template's commits into one new commit, and the next upstream merge would
+# conflict with it. Every other pull request is squashed, as in the template.
+MERGE_METHODS='["squash", "merge"]'
 
 # ---------- Preconditions ----------
 require_tools gh jq git
@@ -49,11 +55,11 @@ if ! gh api -X PUT "repos/$REPO/actions/permissions/fork-pr-contributor-approval
   warn "Approval for running fork pull request workflows -> Require approval for all external contributors"
 fi
 
-log "Merging: squash only, auto-merge allowed, the branch deleted after the merge"
+log "Merging: squash (and merge commits for upstream merges), auto-merge allowed, the branch deleted after the merge"
 # Auto-merge: a pull request merges itself once the required checks are green (a GitOps project's deploy bot opens
 # its tag bump with auto-merge on). The ruleset still decides WHEN: auto-merge only waits for it, it skips no check.
 gh api -X PATCH "repos/$REPO" --silent \
-  -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
+  -F allow_squash_merge=true -F allow_merge_commit=true -F allow_rebase_merge=false \
   -F allow_auto_merge=true -F delete_branch_on_merge=true
 
 # ---------- 3. Ruleset on the default branch ----------
@@ -61,7 +67,7 @@ log "Ruleset '$RULESET_NAME': no deletion, no force push, pull request + require
 checks_json=$(printf '%s\n' "${REQUIRED_CHECKS[@]}" \
   | jq -R --argjson app "$ACTIONS_APP_ID" '{context: ., integration_id: $app}' | jq -s .)
 
-ruleset_json=$(jq -n --arg name "$RULESET_NAME" --argjson checks "$checks_json" '{
+ruleset_json=$(jq -n --arg name "$RULESET_NAME" --argjson checks "$checks_json" --argjson methods "$MERGE_METHODS" '{
   name: $name,
   target: "branch",
   enforcement: "active",
@@ -76,7 +82,7 @@ ruleset_json=$(jq -n --arg name "$RULESET_NAME" --argjson checks "$checks_json" 
         require_code_owner_review: false,
         require_last_push_approval: false,
         required_review_thread_resolution: false,
-        allowed_merge_methods: ["squash"]       # one clean commit per pull request on main
+        allowed_merge_methods: $methods         # squash: one clean commit per pull request; merge: upstream only
       } },
     { type: "required_status_checks",
       parameters: {

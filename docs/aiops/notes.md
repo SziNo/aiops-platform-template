@@ -210,3 +210,15 @@ cluster, Beyla on Bottlerocket's kernel and SELinux, the remote write. That is t
 
 **Next, P4b:** the analyzer in the cluster: a webhook for Alertmanager, the image and its Deployment, read-only
 rights, the Bedrock role through Pod Identity, the Alertmanager route (the same `extra_values` hook).
+
+## The ruleset
+
+`scripts/github-setup.sh` (from the template) sets the repository up: security features, the Actions token, the
+merge settings, the `protect-main` ruleset. Two changes here:
+
+- **Required checks:** the template's four, plus the AIOps layer's four (`analyzer-test`, `analyzer-lint`,
+  `analyzer-vuln`, `alert-rules`). Before this, P3 (#5) could be merged with a red vulnerability check; it took a
+  second pull request (#6) to fix it.
+- **Merge commits allowed,** only for the pull requests that merge the upstream template (`gh pr merge --merge`, as
+  in #7). A squash would make the template's commits one new commit here, and the next upstream merge would conflict
+  with it. Every other pull request is still squashed.
