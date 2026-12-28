@@ -61,16 +61,16 @@ Examples to copy: [examples/incidents](examples/incidents).
 
 ## Phases
 
-| Phase | What                                                                                                 | Status                                      |
-| ----- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| P0    | the repository (the upstream link), this README, the docs, the Go frame and its CI                   | done                                        |
-| P1    | the design                                                                                           | done                                        |
-| P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                    | done (to be tuned on a recorded collection) |
-| P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks          |                                             |
-| P4    | the platform: Tempo, OTLP, `enable_aiops`, the analyzer's Deployment, rights, the Alertmanager route |                                             |
-| P5    | the live collectors, the onboarding guide                                                            |                                             |
-| P6    | the example workloads under `k8s/examples`                                                           |                                             |
-| P7    | the live test, the holdout score, done                                                               |                                             |
+| Phase | What                                                                                                 | Status                                       |
+| ----- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| P0    | the repository (the upstream link), this README, the docs, the Go frame and its CI                   | done                                         |
+| P1    | the design                                                                                           | done                                         |
+| P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                    | done (to be tuned on a recorded collection)  |
+| P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks          | done (to be scored on a recorded collection) |
+| P4    | the platform: Tempo, OTLP, `enable_aiops`, the analyzer's Deployment, rights, the Alertmanager route |                                              |
+| P5    | the live collectors, the onboarding guide                                                            |                                              |
+| P6    | the example workloads under `k8s/examples`                                                           |                                              |
+| P7    | the live test, the holdout score, done                                                               |                                              |
 
 ## Projects built on this platform
 

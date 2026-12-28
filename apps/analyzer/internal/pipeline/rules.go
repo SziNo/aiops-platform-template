@@ -24,10 +24,25 @@ type Evidence struct {
 	Text    string
 }
 
-// Result is the diagnosis and the evidence behind it, for the report.
+// Result is the diagnosis, the evidence behind it, and the ranked candidates (the model step gets the top ones).
 type Result struct {
-	Diagnosis diagnosis.Diagnosis
-	Evidence  []Evidence
+	Diagnosis  diagnosis.Diagnosis
+	Evidence   []Evidence
+	Candidates []Candidate
+}
+
+// Candidate is a service that may hold the cause, as the rules see it: its points, their guess of the kind and the
+// first step, the time window, and the evidence that speaks for it.
+type Candidate struct {
+	Service  string
+	Score    float64
+	Category string
+	Action   string
+	From     time.Time
+	To       *time.Time
+	Deploy   *time.Time // its deploy just before the first alert, if any
+	Alert    string     // the id of its earliest alert, if any
+	Evidence []string
 }
 
 // candidate is one service that may hold the cause, with what speaks for it.
@@ -252,38 +267,53 @@ func Rules(inc *model.Incident) Result {
 		}
 		return ranked[i].service < ranked[j].service
 	})
-	top := ranked[0]
-	category, action := classify(top, slowest)
+	for _, c := range ranked {
+		category, action := classify(c, slowest)
+		cand := Candidate{Service: c.service, Score: c.score, Category: category, Action: action, From: c.firstSign, Evidence: c.evidence}
+		if c.deploy != nil {
+			t := c.deploy.Time
+			cand.From, cand.Deploy = t, &t
+		}
+		if c.rollback != nil {
+			t := c.rollback.Time
+			cand.To = &t
+		} else if last := lastResolved(c.alerts); last != nil {
+			cand.To = last
+		}
+		if len(c.alerts) > 0 {
+			cand.Alert = c.alerts[0].ID
+		}
+		r.Candidates = append(r.Candidates, cand)
+	}
+	top := r.Candidates[0]
 	cause := diagnosis.Cause{
-		Service: top.service, Category: category, Action: action, From: top.firstSign,
-		Confidence: math.Max(0.3, math.Min(0.9, 0.3+0.08*top.score)), Evidence: top.evidence,
-		Explanation: explain(top, category),
+		Service: top.Service, Category: top.Category, Action: top.Action, From: top.From, To: top.To,
+		Confidence: math.Max(0.3, math.Min(0.9, 0.3+0.08*top.Score)), Evidence: top.Evidence,
+		Explanation: explain(ranked[0], top.Category),
 	}
-	if top.deploy != nil {
-		cause.From = top.deploy.Time
-	}
-	if top.rollback != nil {
-		t := top.rollback.Time
-		cause.To = &t
-	} else if last := lastResolved(top.alerts); last != nil {
-		cause.To = last
-	}
-	d.Causes = []diagnosis.Cause{cause}
+	r.Diagnosis = Complete(d, inc, cause, top)
+	return r
+}
 
+// Complete fills in what follows from the chosen cause: its earliest alert is the "cause" alert (none when it has no
+// alert), and its deploy just before the first alert is the guilty one when the cause is a release or a setting.
+func Complete(d diagnosis.Diagnosis, inc *model.Incident, cause diagnosis.Cause, c Candidate) diagnosis.Diagnosis {
+	d.Causes = []diagnosis.Cause{cause}
 	for i := range d.Alerts {
-		if len(top.alerts) > 0 && d.Alerts[i].ID == top.alerts[0].ID {
+		d.Alerts[i].Role = "symptom"
+		if c.Alert != "" && d.Alerts[i].ID == c.Alert {
 			d.Alerts[i].Role = "cause"
 		}
 	}
+	d.Changes = nil
 	for _, ch := range inc.Changes {
 		if ch.IsDeploy() {
-			guilty := ch.Kind == "deploy" && top.deploy != nil && ch.Time.Equal(top.deploy.Time) &&
-				(category == "bad_release" || category == "bad_configuration")
+			guilty := ch.Kind == "deploy" && c.Deploy != nil && ch.Time.Equal(*c.Deploy) &&
+				(cause.Category == "bad_release" || cause.Category == "bad_configuration")
 			d.Changes = append(d.Changes, diagnosis.ChangeGuilt{Time: ch.Time, IsCause: guilty})
 		}
 	}
-	r.Diagnosis = d
-	return r
+	return d
 }
 
 func classify(c, slowest *candidate) (string, string) {

@@ -2,6 +2,7 @@
 package run
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"sort"
 
 	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/diagnosis"
+	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/llm"
 	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/pipeline"
 	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/score"
 	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/snapshot"
@@ -17,14 +19,31 @@ import (
 )
 
 // Methods are the ways a diagnosis can be made.
-var Methods = []string{"rules", "naive"}
+var Methods = []string{"rules", "naive", "model"}
+
+// Options of a replay with the model: the model, a budget of calls, and the prices to report the cost.
+type Options struct {
+	Model    llm.Model
+	MaxCalls int     // after this many calls the rest is answered by the rules (0: no limit)
+	PriceIn  float64 // USD per million input tokens
+	PriceOut float64 // USD per million output tokens
+	Limits   pipeline.ModelOptions
+}
 
 // Replay diagnoses every snapshot of a collection (one set, or all) and writes the answers to out.
-func Replay(in, set, out, method string, log io.Writer) error {
+func Replay(ctx context.Context, in, set, out, method string, opt Options, log io.Writer) error {
 	dirs, err := snapshot.Folders(in, set)
 	if err != nil {
 		return err
 	}
+	if method == "model" && opt.Model == nil {
+		return errors.New("method model needs a model")
+	}
+	if opt.Limits == (pipeline.ModelOptions{}) {
+		opt.Limits = pipeline.DefaultModelOptions
+	}
+	calls, fallbacks := 0, 0
+	var usage llm.Usage
 	for _, dir := range dirs {
 		inc, err := snapshot.Read(dir)
 		if err != nil {
@@ -36,6 +55,27 @@ func Replay(in, set, out, method string, log io.Writer) error {
 			d = pipeline.Rules(inc).Diagnosis
 		case "naive":
 			d = pipeline.Naive(inc)
+		case "model":
+			if opt.MaxCalls > 0 && calls >= opt.MaxCalls {
+				d = pipeline.Rules(inc).Diagnosis
+				fallbacks++
+				if _, err := fmt.Fprintf(log, "%s: the budget of %d calls is used up, the rules answered\n", inc.ID, opt.MaxCalls); err != nil {
+					return err
+				}
+				break
+			}
+			r := pipeline.WithModel(ctx, inc, opt.Model, opt.Limits)
+			if r.Usage != (llm.Usage{}) {
+				calls++
+			}
+			usage = usage.Add(r.Usage)
+			d = r.Diagnosis
+			if r.Fallback != "" {
+				fallbacks++
+				if _, err := fmt.Fprintf(log, "%s: %s; the rules answered\n", inc.ID, r.Fallback); err != nil {
+					return err
+				}
+			}
 		default:
 			return fmt.Errorf("unknown method %q (%v)", method, Methods)
 		}
@@ -43,7 +83,14 @@ func Replay(in, set, out, method string, log io.Writer) error {
 			return err
 		}
 	}
-	_, err = fmt.Fprintf(log, "%d diagnoses (%s) written to %s\n", len(dirs), method, out)
+	if _, err := fmt.Fprintf(log, "%d diagnoses (%s) written to %s\n", len(dirs), method, out); err != nil {
+		return err
+	}
+	if method == "model" {
+		cost := float64(usage.InputTokens)/1e6*opt.PriceIn + float64(usage.OutputTokens)/1e6*opt.PriceOut
+		_, err = fmt.Fprintf(log, "model: %d calls, %d input + %d output tokens, about %.4f USD; %d answered by the rules\n",
+			calls, usage.InputTokens, usage.OutputTokens, cost, fallbacks)
+	}
 	return err
 }
 

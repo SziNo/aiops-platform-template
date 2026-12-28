@@ -50,6 +50,7 @@ read the other guides. The CI/CD and the scripts guides assume you know what the
 |                   | [02-the-scripts.md](scripts/02-the-scripts.md)                                  | each script: what it does, in which order, and why                                   |
 |                   | [03-live-test.md](scripts/03-live-test.md)                                      | the live test: the platform's acceptance checklist, with the third project's results |
 | `aiops/`          | [01-the-analyzer.md](aiops/01-the-analyzer.md)                                  | the AIOps analyzer: snapshot, the three steps, the evidence, the score               |
+|                   | [02-the-model-step.md](aiops/02-the-model-step.md)                              | the model step: the prompt, the fences, the validation, the fallback                 |
 | `questions/`      | [check-questions.md](questions/check-questions.md)                              | questions per topic, the answers folded                                              |
 
 ## How every infrastructure guide is built

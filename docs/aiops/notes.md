@@ -141,3 +141,32 @@ rules are tuned on its `dev` set.
 | Alerts without app rules | general rules on Tempo's span metrics, per service                            | only the app's own rules: an app without rules would never be analyzed                                   |
 | The usage guide          | its own file, `docs/aiops/how-to-use.md`, summarized and linked in the README | all in the README: the README is the front page; the guide is long and grows with every phase            |
 | Test incidents           | recorded collections from more than one source, tuned on `dev` only           | one collection: the analyzer would quietly fit one application                                           |
+
+## Phase 3: the model step
+
+**What was done**
+
+- `internal/llm`: the `Model` interface and the Bedrock client (Converse, temperature 0, a token cap). The first
+  outside dependency of the analyzer: the AWS SDK for Go (`config`, `bedrockruntime`).
+- `internal/redact`: tokens, keys, passwords, e-mail and IP addresses removed before anything reaches the model.
+- `pipeline.WithModel`: the prompt (alerts, deploys, the rules' top 5 candidates, at most 40 pieces of evidence, each
+  fenced, redacted and cut), the validation, and the fallback to the rules with the reason. `Rules` now also returns
+  its ranked candidates; `Complete` does the deterministic part for both methods.
+- `analyzer replay -method model` (`-model-id`, `-region`, `-max-calls`, `-max-tokens`, `-price-in`, `-price-out`),
+  with a cost report.
+- [docs/guides/aiops/02-the-model-step.md](../guides/aiops/02-the-model-step.md).
+
+**Why: the decisions**
+
+| Decision                      | Chosen                                                                     | Instead of                                                                                                      |
+| ----------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| What the model sees           | the rules' top candidates and their evidence, not the whole snapshot       | everything: thousands of log lines, a large bill, and the loudest symptom wins                                  |
+| What the model decides        | the cause (service, kind, first step, confidence, evidence)                | the whole diagnosis: the alert roles and the guilty deploy follow from the cause; rules do that without error   |
+| A planted text in the logs    | fenced evidence, fences broken inside it, and a system prompt that says so | trusting the model: the platform's own example in the design shows why                                          |
+| An answer citing an unseen id | rejected, the rules answer                                                 | accepted: a model that invents evidence would be believed                                                       |
+| A failed call                 | the rules answer, the reason logged                                        | no answer: 0 points and nothing for the person on call                                                          |
+| The client                    | the AWS SDK for Go                                                         | a hand-written SigV4 signer: less code to carry, but the credential chain (profiles, Pod Identity) is the SDK's |
+| Temperature                   | 0                                                                          | the default: the same snapshot would get different answers, and a score would not be repeatable                 |
+
+**Not done yet:** a run on a recorded collection (the rules against the model on `dev`, and the planted texts).
+The model was called only through the fake in the tests until the first live replay.

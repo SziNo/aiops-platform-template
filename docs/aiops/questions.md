@@ -123,3 +123,26 @@ that wants that number provides snapshots and truth files in the platform's form
 incidents analyzed.
 
 </details>
+
+## 4. The model step
+
+**4.1** The model answers with a cause and cites `ev-31`, but only `ev-1` to `ev-20` were in its prompt. What does the
+analyzer do, and why?
+
+<details><summary>Answer</summary>
+
+It rejects the answer and keeps the rules' diagnosis, logging the reason. An id the model was not shown is evidence it
+invented; a diagnosis resting on invented evidence would mislead the person on call. Checking the ids is cheap and
+exact, so it is done for every answer.
+
+</details>
+
+**4.2** Why does the model choose only the cause, and not the alert roles and the guilty deploy as well?
+
+<details><summary>Answer</summary>
+
+Those follow from the cause: the chosen service's earliest alert is the one nearest to the cause, and its deploy just
+before the first alert is guilty when the cause is a release or a setting. Rules do that without mistakes and for
+free; asking the model would only add tokens and room for error.
+
+</details>

@@ -1,6 +1,6 @@
 // Command analyzer is the AIOps platform's incident analyzer (docs/aiops/design.md).
 //
-//	analyzer replay -in <collection> [-set dev] -out <answers> [-method rules|naive]
+//	analyzer replay -in <collection> [-set dev] -out <answers> [-method rules|naive|model] [model flags]
 //	analyzer score  -in <collection> [-set dev] -answers <answers>
 //	analyzer -version
 //
@@ -8,16 +8,19 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
 
+	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/llm"
 	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/run"
 	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/version"
 )
 
 const usage = `usage:
-  analyzer replay -in <collection> [-set dev|holdout] -out <answers> [-method rules|naive]
+  analyzer replay -in <collection> [-set dev|holdout] -out <answers> [-method rules|naive|model]
+                  [-model-id eu.amazon.nova-lite-v1:0] [-region eu-west-1] [-max-calls 50]
   analyzer score  -in <collection> [-set dev|holdout] -answers <answers>
   analyzer -version`
 
@@ -35,12 +38,27 @@ func main() {
 		in := fs.String("in", "", "the collection of snapshots")
 		set := fs.String("set", "", "dev or holdout (default: both)")
 		out := fs.String("out", "", "the folder for the answers")
-		method := fs.String("method", "rules", "rules or naive")
+		method := fs.String("method", "rules", "rules, naive or model")
+		modelID := fs.String("model-id", "eu.amazon.nova-lite-v1:0", "the Bedrock model or inference profile (model)")
+		region := fs.String("region", "eu-west-1", "the AWS region of Bedrock (model)")
+		maxCalls := fs.Int("max-calls", 50, "at most this many model calls; the rest is answered by the rules (model)")
+		maxTokens := fs.Int("max-tokens", 800, "the longest answer, in tokens (model)")
+		priceIn := fs.Float64("price-in", 0.06, "USD per million input tokens, for the cost report (Nova Lite's list price)")
+		priceOut := fs.Float64("price-out", 0.24, "USD per million output tokens, for the cost report")
 		_ = fs.Parse(os.Args[2:])
 		if *in == "" || *out == "" {
 			fail(usage)
 		}
-		if err := run.Replay(*in, *set, *out, *method, os.Stderr); err != nil {
+		ctx := context.Background()
+		opt := run.Options{MaxCalls: *maxCalls, PriceIn: *priceIn, PriceOut: *priceOut}
+		if *method == "model" {
+			m, err := llm.NewBedrock(ctx, *region, *modelID, int32(min(*maxTokens, 4096))) // #nosec G115 -- capped above
+			if err != nil {
+				fail(err.Error())
+			}
+			opt.Model = m
+		}
+		if err := run.Replay(ctx, *in, *set, *out, *method, opt, os.Stderr); err != nil {
 			fail(err.Error())
 		}
 	case "score":
