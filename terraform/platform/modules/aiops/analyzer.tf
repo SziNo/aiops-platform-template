@@ -6,7 +6,8 @@
 #     (the VPC CNI's policy agent is off in the template), so the token, not the network, keeps other pods out.
 #   - read-only Kubernetes rights for the collectors: pods, events, workloads, Argo CD Applications; NO Secrets.
 #   - a Bedrock role through Pod Identity: one model, only through its EU inference profile.
-#   - the Deployment: one replica, the restricted pod security profile, on an app node.
+#   - the Deployment: one replica, the restricted pod security profile, on an app node; the recordings (P5b) on an
+#     emptyDir: they live as long as the pod, scripts/aiops-snapshot.sh downloads them.
 # ==========================================================================================
 
 locals {
@@ -211,6 +212,15 @@ resource "kubernetes_deployment_v1" "analyzer" {
           }
         }
 
+        # The recordings live as long as the pod: download what you want to keep (scripts/aiops-snapshot.sh).
+        # 30 snapshots of a small app are a few MiB; the limit only stops a runaway.
+        volume {
+          name = "recordings"
+          empty_dir {
+            size_limit = "1Gi"
+          }
+        }
+
         container {
           name  = local.analyzer_name
           image = var.settings.analyzer_image
@@ -223,6 +233,9 @@ resource "kubernetes_deployment_v1" "analyzer" {
             "-method", var.settings.model_calls_per_hour > 0 ? "model" : "rules",
             "-model-id", var.settings.bedrock_model_id,
             "-max-calls-per-hour", tostring(var.settings.model_calls_per_hour),
+            # P5b: every analysis' snapshot and diagnosis saved (scripts/aiops-snapshot.sh downloads them)
+            "-record", "/var/lib/analyzer/snapshots",
+            "-keep-snapshots", "30",
           ]
 
           port {
@@ -256,6 +269,12 @@ resource "kubernetes_deployment_v1" "analyzer" {
           resources {
             requests = { cpu = "10m", memory = "32Mi" }
             limits   = { memory = "128Mi" }
+          }
+
+          # The recordings: the root filesystem is read-only, this is the one writable place
+          volume_mount {
+            name       = "recordings"
+            mount_path = "/var/lib/analyzer"
           }
 
           liveness_probe {

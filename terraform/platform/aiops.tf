@@ -134,8 +134,3 @@ output "aiops_otlp_endpoint" {
   description = "Where an app with the OpenTelemetry SDK sends its traces: OTEL_EXPORTER_OTLP_ENDPOINT (OTLP over HTTP). Apps without the SDK need nothing: Beyla traces them."
   value       = var.enable_aiops ? module.aiops[0].otlp_endpoint : null
 }
-
-output "aiops_analyzer_recent_command" {
-  description = "How to read the Alertmanager notifications the analyzer received (null without an analyzer)."
-  value       = var.enable_aiops ? module.aiops[0].analyzer_recent_command : null
-}

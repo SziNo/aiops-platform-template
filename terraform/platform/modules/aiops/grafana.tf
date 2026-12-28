@@ -31,3 +31,20 @@ resource "kubernetes_config_map_v1" "tempo_datasource" {
     })
   }
 }
+
+# The AIOps dashboard: the analyzer's diagnoses (from its log lines in Loki), the general alerts firing, and the RED
+# series per service. Grafana's sidecar loads dashboards labelled grafana_dashboard=1 from every namespace (the
+# observability module's searchNamespace: ALL), so it lives here, with the layer it belongs to.
+resource "kubernetes_config_map_v1" "dashboard" {
+  metadata {
+    name      = "grafana-dashboard-aiops"
+    namespace = kubernetes_namespace_v1.this.metadata[0].name
+    labels = {
+      grafana_dashboard = "1"
+    }
+  }
+
+  data = {
+    "aiops-overview.json" = file("${path.module}/dashboards/aiops-overview.json")
+  }
+}

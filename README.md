@@ -61,18 +61,18 @@ Examples to copy: [examples/incidents](examples/incidents).
 
 ## Phases
 
-| Phase | What                                                                                                            | Status                                       |
-| ----- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| P0    | the repository (the upstream link), this README, the docs, the Go frame and its CI                              | done                                         |
-| P1    | the design                                                                                                      | done                                         |
-| P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                               | done (to be tuned on a recorded collection)  |
-| P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks                     | done (to be scored on a recorded collection) |
-| P4a   | the telemetry: Tempo and its metrics-generator, Beyla (eBPF), the general alerts, `enable_aiops`                | done (to be tried live in P7)                |
-| P4b   | the analyzer in the cluster: its webhook, Deployment, read-only rights, Bedrock role, the Alertmanager route    | done (to be tried live in P7)                |
-| P5a   | the live analysis: the collectors (Prometheus, Loki, Tempo, Kubernetes, Argo CD), a diagnosis per alert group   | done (to be tried live in P7)                |
-| P5b   | the `record` mode (a live snapshot saved in the platform's format), where the on-call person sees the diagnosis |                                              |
-| P6    | app-independent fault scenarios that write the truth themselves, the example workload under `k8s/examples`      |                                              |
-| P7    | a short live run on the example workload: the loop works; done                                                  |                                              |
+| Phase | What                                                                                                          | Status                                       |
+| ----- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| P0    | the repository (the upstream link), this README, the docs, the Go frame and its CI                            | done                                         |
+| P1    | the design                                                                                                    | done                                         |
+| P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                             | done (to be tuned on a recorded collection)  |
+| P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks                   | done (to be scored on a recorded collection) |
+| P4a   | the telemetry: Tempo and its metrics-generator, Beyla (eBPF), the general alerts, `enable_aiops`              | done (to be tried live in P7)                |
+| P4b   | the analyzer in the cluster: its webhook, Deployment, read-only rights, Bedrock role, the Alertmanager route  | done (to be tried live in P7)                |
+| P5a   | the live analysis: the collectors (Prometheus, Loki, Tempo, Kubernetes, Argo CD), a diagnosis per alert group | done (to be tried live in P7)                |
+| P5b   | the `record` mode (a live snapshot saved in the platform's format), the AIOps dashboard in Grafana            | done (to be tried live in P7)                |
+| P6    | app-independent fault scenarios that write the truth themselves, the example workload under `k8s/examples`    |                                              |
+| P7    | a short live run on the example workload: the loop works; done                                                |                                              |
 
 ## Projects built on this platform
 

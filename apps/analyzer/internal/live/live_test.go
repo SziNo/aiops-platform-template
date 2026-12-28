@@ -1,19 +1,29 @@
 package live
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/collect"
+	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/diagnosis"
 	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/llm"
 	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/model"
 	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/pipeline"
+	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/snapshot"
 	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/webhook"
 )
 
@@ -155,5 +165,93 @@ func TestDiagnosesNewestFirst(t *testing.T) {
 	}
 	if len(out) != 2 || out[0].GroupKey != "g3" || out[1].GroupKey != "g2" {
 		t.Fatalf("got %s", rec.Body.String())
+	}
+}
+
+func TestRecordingAndDownload(t *testing.T) {
+	dir := t.TempDir()
+	l, _, results := newLive(t, Config{Settle: 10 * time.Millisecond, Lookback: 30 * time.Minute, Timeout: time.Second,
+		Keep: 5, RecordDir: dir, KeepSnapshots: 2})
+	var ids []string
+	for i, key := range []string{"g1", "g2", "g3"} {
+		l.now = func() time.Time { return fired.Add(time.Duration(3+i) * time.Minute) }
+		l.Notify(notification(key, alert("a-"+key, "cart", false)))
+		r := wait(t, results)
+		if !r.Recorded {
+			t.Fatalf("not recorded: %+v", r.Warnings)
+		}
+		ids = append(ids, r.Incident)
+	}
+
+	// Only the newest two are kept
+	rec := httptest.NewRecorder()
+	l.Snapshots(rec, httptest.NewRequestWithContext(t.Context(), "GET", "/snapshots", nil))
+	var list []recording
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[0].ID != ids[2] || list[1].ID != ids[1] {
+		t.Fatalf("list %+v, ids %v", list, ids)
+	}
+
+	// The download: the snapshot (readable by snapshot.Read) and the answer
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /snapshots/{id}", l.Snapshot)
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), "GET", "/snapshots/"+ids[2], nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("download: %d %s", rec.Code, rec.Body.String())
+	}
+	out := t.TempDir()
+	names := untar(t, rec.Body.Bytes(), out)
+	if !slices.Contains(names, "answers/"+ids[2]+".json") || !slices.Contains(names, "snapshot/"+ids[2]+"/incident.json") {
+		t.Fatalf("archive %v", names)
+	}
+	inc, err := snapshot.Read(filepath.Join(out, "snapshot", ids[2]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inc.Alerts) != 1 || len(inc.Changes) != 2 {
+		t.Fatalf("read back %+v", inc)
+	}
+	if _, err := diagnosis.Read(filepath.Join(out, "answers"), ids[2]); err != nil {
+		t.Fatal(err)
+	}
+
+	// Ids that are not live incident ids are refused before any file is touched
+	for _, bad := range []string{"..%2F..%2Fetc", "live-1", ids[0]} {
+		rec = httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), "GET", "/snapshots/"+bad, nil))
+		if rec.Code == http.StatusOK {
+			t.Fatalf("%s: %d", bad, rec.Code)
+		}
+	}
+}
+
+func untar(t *testing.T, b []byte, dir string) []string {
+	t.Helper()
+	gz, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := tar.NewReader(gz)
+	var names []string
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return names
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, h.Name)
+		path := filepath.Join(dir, filepath.FromSlash(h.Name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		content, _ := io.ReadAll(tr)
+		if err := os.WriteFile(path, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

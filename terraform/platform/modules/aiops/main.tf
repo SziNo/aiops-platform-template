@@ -6,7 +6,7 @@
 #   tempo.tf    Tempo: the trace store; its metrics-generator writes request, error and latency metrics
 #               per service (span metrics) and who calls whom (the service graph) into Prometheus
 #   beyla.tf    Beyla: eBPF on every app node, traces of every HTTP / gRPC / SQL / Redis call, no change in the app
-#   grafana.tf  Tempo as a Grafana data source
+#   grafana.tf  Tempo as a Grafana data source, the AIOps dashboard (alerts, diagnoses, RED per service)
 #   alerts.tf   the general alerts per service, on the span metrics (a local chart: the PrometheusRule CRD
 #               comes with kube-prometheus-stack, in the same apply)
 #   analyzer.tf the analyzer (phase P4b): its webhook token, read-only rights, Bedrock role, Deployment and Service.

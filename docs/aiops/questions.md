@@ -249,3 +249,35 @@ traces the rules have no topology and no "errors start here" signal, so the rank
 and the error logs; the warning tells the reader why the diagnosis may be less sure.
 
 </details>
+
+## 8. Recordings and the dashboard
+
+**8.1** Why is a live recording written in the platform's snapshot format rather than as the sources' raw answers?
+
+<details><summary>Answer</summary>
+
+So that `replay` and `score` read it with no converter: a real incident becomes one more folder of a collection, next
+to the examples, and a newer analyzer can be measured on it exactly as on everything else. The same package writes
+and reads the format, and a round-trip test keeps the two in step.
+
+</details>
+
+**8.2** The download puts the live diagnosis under `answers/`, not next to the snapshot. Why?
+
+<details><summary>Answer</summary>
+
+The snapshot folder goes into a collection, and a collection must hold only what the analyzer may read (and the
+truth, which only the scorer reads). An answer inside it would be one more file the analyzer could, by mistake, read.
+Under `answers/` it is where `score -answers` looks for it, and nowhere else.
+
+</details>
+
+**8.3** The recordings are lost when the analyzer's pod restarts. Is that a bug?
+
+<details><summary>Answer</summary>
+
+No, a choice: the lab is torn down after every test, and keeping recordings across that would need a bucket or a
+volume, a role, and something to clean up. The script downloads them in one command; what is worth keeping is
+downloaded, the rest goes with the pod.
+
+</details>

@@ -103,7 +103,7 @@ In the cluster (phase P7):
 
 ```bash
 kubectl -n aiops logs deploy/analyzer | grep '"msg":"diagnosis"'
-terraform -chdir=terraform/platform output -raw aiops_analyzer_recent_command   # then /diagnoses instead of /recent
+./scripts/aiops-snapshot.sh diagnoses                     # the last diagnoses, in full
 ```
 
 ## When it fails

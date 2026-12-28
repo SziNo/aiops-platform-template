@@ -54,6 +54,7 @@ read the other guides. The CI/CD and the scripts guides assume you know what the
 |                   | [03-traces-and-general-alerts.md](aiops/03-traces-and-general-alerts.md)        | traces with no change in the app (Beyla, Tempo), the general alerts per service                  |
 |                   | [04-the-analyzer-in-the-cluster.md](aiops/04-the-analyzer-in-the-cluster.md)    | the analyzer's webhook, image, rights, Bedrock role and Alertmanager route                       |
 |                   | [05-the-live-analysis.md](aiops/05-the-live-analysis.md)                        | from an alert to a diagnosis in the cluster: the collectors, the settle wait, the model's budget |
+|                   | [06-recordings-and-the-dashboard.md](aiops/06-recordings-and-the-dashboard.md)  | the live snapshots saved and downloaded, the AIOps dashboard in Grafana                          |
 | `questions/`      | [check-questions.md](questions/check-questions.md)                              | questions per topic, the answers folded                                                          |
 
 ## How every infrastructure guide is built
