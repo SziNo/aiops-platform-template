@@ -59,9 +59,36 @@ its safety, how it is measured, what the platform gets, the app contract, the de
 
 **The two decisions that shape the rest**
 
-- **Offline first.** The recorded Dishpatch dataset (22 scenarios with known causes) lets the whole pipeline be built
-  and scored on a laptop: no cluster, no cost, minutes per try, and a number for every change. Building against a live
-  cluster instead would cost hours of EKS per try and give no ground truth.
+- **Offline first.** Snapshots of incidents with known causes let the whole pipeline be built and scored on a laptop:
+  no cluster, no cost, minutes per try, and a number for every change. Building against a live cluster instead would
+  cost hours of EKS per try and give no ground truth.
 - **The platform first, a project after it.** This repository is finished, tested live with generic example workloads
-  and declared done before any application is put on it. Dishpatch on EKS (`dishpatch-cloud-native`) is a separate
-  repository with its own plan, made from this one the way the earlier projects were made from the template.
+  and declared done before any application is put on it. A project on it is a separate repository with its own plan,
+  made from this one the way the earlier projects were made from the template.
+
+## Phase 2a: the formats, and no application built in
+
+**What was done**
+
+- [formats.md](formats.md): the platform's own three formats (snapshot, truth, diagnosis), the folder layout of a
+  collection, where a project keeps its files, the closed lists, and the score.
+- [examples/incidents](../../examples/incidents): two hand-written snapshots of a made-up shop (`web`, `cart`,
+  `payments`) with their truth: a bad release found by a deploy, an error, a failed probe and a rollback; and a quiet
+  window with no incident.
+- `apps/analyzer/internal/model`: the analyzer's data shapes; `internal/snapshot`: the reader (the optional files may
+  be missing, the line files plain or gzipped, `truth.json` never opened), with tests on the examples.
+
+**Why: the decisions**
+
+| Decision                           | Chosen                                                                                                    | Instead of                                                                                               |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Whose formats                      | **the platform's own**, versioned; a project writes them                                                  | reading one application's recorded dataset as it is: the platform would be built around that application |
+| Whose scorer                       | the platform's, in Go, with the score described in formats.md                                             | an application's scorer: the analyzer's quality would be judged by rules the platform does not own       |
+| Where the test incidents come from | hand-written examples here; collections that projects export; later, live incidents saved by the analyzer | only one project's recordings                                                                            |
+| A Kubernetes event                 | a fifth kind of change (`event`, `service: platform` below the services)                                  | a separate file: one more format for the same question, "what happened just before?"                     |
+| The service names                  | free text, from the data                                                                                  | a closed list: it would name one application's services                                                  |
+| The categories and first steps     | closed lists, general ones (`bad_release`, `resource_contention`, `rollback`, `scale_out`...)             | free text: a program cannot score it                                                                     |
+
+The first draft of this phase read one project's dataset directly. It was thrown away before it was committed: the
+platform must not know any application. A project that wants its recordings scored exports them in these formats; the
+README says how.

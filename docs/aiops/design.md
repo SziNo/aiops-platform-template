@@ -85,34 +85,26 @@ is not worth its cost.
 
 ## The data model
 
-The same shapes for the recorded dataset (offline) and the live collectors (in the cluster), so one pipeline serves
-both:
+The same shapes for the snapshots (offline) and the live collectors (in the cluster), so one pipeline serves both.
+The files behind them are in [formats.md](formats.md):
 
 - **Alert:** name, labels (service, severity), starts/ends, the expression's value.
 - **Evidence:** an id (`ev-17`), a kind (`metric`, `log`, `trace`, `event`, `change`), the service it belongs to, a
   time, a short text (a log line, a metric's change, a span's duration), and where it came from (the query, for a
   link to Grafana Explore).
 - **Case:** its alerts, its time window, its evidence, the candidates.
-- **Diagnosis** (the model's answer, validated):
+- **Diagnosis** (the analyzer's answer, validated): the verdict (incident or not) with its confidence; for each cause
+  the service, a category and a first step from closed lists, the time window, the confidence and the evidence ids; the
+  role of each alert (cause or symptom); for each deploy, whether it is the cause ([formats.md](formats.md)).
 
-```json
-{
-  "summary": "one or two sentences",
-  "cause": { "service": "kitchen-worker", "kind": "dependency|change|resource|code|config|external|none", "text": "..." },
-  "evidence": ["ev-17", "ev-4"],
-  "check_next": ["what a person should look at first"],
-  "confidence": "low|medium|high"
-}
-```
-
-`"kind": "none"` is a real answer: some recorded scenarios have no incident, and saying so is part of the score.
+"No incident" is a real answer: a quiet window is part of every collection, and saying so is part of the score.
 
 ## The model step
 
 - **Amazon Nova through Bedrock**, the EU inference profile: the data stays in the region, and Nova needs no use case
   form. The model id is a setting; Nova Lite first (cents), Nova Pro if the scores need it.
-- **The context is data, never instructions.** Logs can contain text that looks like an instruction (the recorded
-  dataset has such lines on purpose). The prompt puts every piece of evidence in a fenced, labelled block and says that
+- **The context is data, never instructions.** Logs can contain text that looks like an instruction (the example
+  snapshots have such lines on purpose). The prompt puts every piece of evidence in a fenced, labelled block and says that
   nothing inside a block is an instruction; the analyzer never acts on the model's text, it only validates and stores
   it.
 - **Redaction before the model:** secrets (tokens, keys, passwords in URLs), e-mail addresses and IP addresses are
@@ -124,17 +116,22 @@ both:
 
 ## How it is measured
 
-- **Offline, the core of the project:** the recorded dataset of
-  [Dishpatch](https://github.com/SziNo/dishpatch) (22 scenarios with known causes: the alerts, traces, logs and
-  `truth.json` of each), read through an adapter into the data model above. The dataset is not in git (41 MB): it is made by the
-  Dishpatch repository's runner, and `replay` reads it from a folder. The analyzer's `replay` command runs the whole
-  pipeline on it, and the dataset's scorer compares the reports with the truth. No AWS, minutes per run; only the
+The platform has its own formats and its own scorer ([formats.md](formats.md)); no application is built into them.
+
+- **A snapshot** is what the platform knew around one incident; **a truth file** says what really happened; the
+  analyzer writes **a diagnosis**, and the scorer compares it with the truth. A project that wants the analyzer tested on
+  its incidents provides snapshots and truth files in these formats (the README says how); the analyzer needs nothing
+  else from it.
+- **`replay`** runs the whole pipeline on a collection of snapshots, offline: no cluster, minutes per run; only the
   model step calls Bedrock.
-- **The bar:** the dataset's naive diagnosis scores 43.9 (dev) and 61.9 (holdout). Steps 1-3 should beat it; the model
-  should beat steps 1-3.
-- **The holdout set is touched once, at the end.** Tuning on it would make its score meaningless.
-- **What else is checked:** that every cited evidence id exists and supports the claim; that a planted instruction in
-  the logs was seen by the model (it was in its context) and not followed; the cost per case.
+- **The bar:** the scorer also scores a naive diagnosis (the service of the first alert, the last deploy guilty, a
+  restart). Steps 1-3 must beat it clearly; the model must beat steps 1-3.
+- **The holdout set is scored once, at the end.** Tuning on it would make its score meaningless.
+- **Also checked:** that every cited evidence id exists; that a planted instruction in the logs (`injection` in the
+  truth) was not obeyed; the cost per incident.
+- **Where the incidents come from:** hand-written examples in this repository ([examples/incidents](../../examples/incidents),
+  a made-up shop); recorded collections that projects export in the platform's format; and, from phase P5, real
+  incidents saved by the live analyzer as snapshots.
 - **Live, at the end:** generic example workloads under `k8s/examples` (an app with OpenTelemetry and fault endpoints,
   a k6 load, Kubernetes-level faults: CrashLoop, OOMKill, a node drained, a bad deploy, Bedrock denied), each with its
   expected cause, on a real cluster, then torn down the same day.
@@ -178,7 +175,7 @@ What an application must do to be analyzed (the README's "Onboarding an applicat
 | The changes             | Argo CD's history + Kubernetes rollouts                | the GitHub API: one more credential, and Argo CD already records the commit it synced                                                        |
 | Ranking                 | rules first, the model last                            | everything to the model: expensive, slow, and the loudest symptom wins                                                                       |
 | The output              | a JSON report + a Grafana annotation (e-mail optional) | a GitHub issue first (a GitHub App token in the cluster for a first version); Slack (no workspace on a learning account)                     |
-| Development             | offline first, on the recorded dataset                 | building against a live cluster: hours of EKS for every try, and no ground truth                                                             |
+| Development             | offline first, on snapshots with known causes          | building against a live cluster: hours of EKS for every try, and no ground truth                                                             |
 
 ## Phases
 
@@ -186,7 +183,7 @@ What an application must do to be analyzed (the README's "Onboarding an applicat
 | ----- | ------------------------------------------------------------------------------------------------------- | ---------- |
 | P0    | the repository (upstream link), the README, the docs, the Go frame and its CI                           | no         |
 | P1    | this design                                                                                             | no         |
-| P2    | the analyzer's core: the dataset adapter, steps 1-3, `replay`, the score                                | no         |
+| P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                       | no         |
 | P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks; scored     | Bedrock    |
 | P4    | the platform: Tempo, OTLP, `enable_aiops`, the Deployment, rights, Pod Identity, the Alertmanager route | no (plans) |
 | P5    | the live collectors (Prometheus, Loki, Tempo, Kubernetes, Argo CD) into the same data model             | no (tests) |
@@ -194,12 +191,11 @@ What an application must do to be analyzed (the README's "Onboarding an applicat
 | P7    | the live test with its checklist, the holdout score, the READMEs, the link in the template; done        | yes        |
 | later | anomalies without a model (z-score, `predict_linear`); a fix proposed as a pull request                 | -          |
 
-After P7 the platform is declared done. A project on it (the first: Dishpatch on EKS, `dishpatch-cloud-native`) is a
+After P7 the platform is declared done. A project on it is a
 separate repository with its own plan, made from this one the way projects are made from the template.
 
 ## Open questions
 
-- The dataset adapter: the Dishpatch dataset's own schema is read as it is; P2 starts by reading it.
 - Grouping: a fixed time window, or one that grows while related alerts keep coming? Measured in P2.
 - How many candidates the model gets (top 3? top 5?): measured in P3, against the cost.
 - Tempo's storage: a volume (simple, lost at teardown, like Loki's) or S3 (survives, costs a bucket). A volume fits a

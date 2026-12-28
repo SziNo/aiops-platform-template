@@ -1,0 +1,8 @@
+{"timestamp": "2026-01-15T10:01:00.000Z", "level": "info", "service": "web", "message": "POST /checkout 200 in 84 ms", "trace_id": "1111aaaa", "container": "web-6f7c9-a1b2c", "status": 200}
+{"timestamp": "2026-01-15T10:03:06.000Z", "level": "info", "service": "cart", "message": "started cart 1.4.0", "container": "cart-7d9f8-x2k4p"}
+{"timestamp": "2026-01-15T10:03:40.000Z", "level": "error", "service": "cart", "message": "GET /cart/items 500: unexpected null price for item sku-4411", "trace_id": "2222bbbb", "container": "cart-7d9f8-x2k4p", "status": 500}
+{"timestamp": "2026-01-15T10:03:41.000Z", "level": "error", "service": "web", "message": "POST /checkout 502: cart answered 500", "trace_id": "2222bbbb", "container": "web-6f7c9-a1b2c", "status": 502}
+{"timestamp": "2026-01-15T10:05:12.000Z", "level": "error", "service": "cart", "message": "GET /cart/items 500: unexpected null price for item sku-9020", "trace_id": "3333cccc", "container": "cart-7d9f8-x2k4p", "status": 500}
+{"timestamp": "2026-01-15T10:05:13.000Z", "level": "error", "service": "web", "message": "POST /checkout 502: cart answered 500", "trace_id": "3333cccc", "container": "web-6f7c9-a1b2c", "status": 502}
+{"timestamp": "2026-01-15T10:08:05.000Z", "level": "info", "service": "cart", "message": "started cart 1.3.2", "container": "cart-5c6b4-q8w2m"}
+{"timestamp": "2026-01-15T10:09:00.000Z", "level": "info", "service": "web", "message": "POST /checkout 200 in 91 ms", "trace_id": "4444dddd", "container": "web-6f7c9-a1b2c", "status": 200}
