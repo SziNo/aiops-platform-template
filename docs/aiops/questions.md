@@ -281,3 +281,27 @@ volume, a role, and something to clean up. The script downloads them in one comm
 downloaded, the rest goes with the pod.
 
 </details>
+
+## 9. Fault scenarios
+
+**9.1** Why are the demo's faults switched by environment variables and a second image, rather than by an HTTP
+endpoint like `/fault?errors=0.5`?
+
+<details><summary>Answer</summary>
+
+So that the scenarios know nothing about the app. Changing an image or a setting is something you can do to any
+Deployment, and it is exactly what a real bad release or a bad configuration looks like: a new ReplicaSet with a
+changed image or pod spec. A fault endpoint would work only on our demo, and would leave no change for the analyzer
+to find.
+
+</details>
+
+**9.2** In `dependency-down`, the broken service has no alert at all. Why is that scenario worth running?
+
+<details><summary>Answer</summary>
+
+Because it is common and hard: when a dependency disappears, only its callers complain. A diagnosis that blames the
+first service that alerted would be wrong; the analyzer has to follow the failed calls (the client spans, the error
+logs that name the downstream) to the service that is missing.
+
+</details>

@@ -1,0 +1,42 @@
+# The load: 5 requests a second to frontend, all the time, so that the general alerts have traffic to judge (they
+# need at least 0.1 request a second) and a fault shows up within minutes.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: load
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: load
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: load
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        node-role: apps
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: load
+          image: demo # set by scripts/aiops-demo.sh
+          args: ["load"]
+          env:
+            - name: TARGET
+              value: "http://frontend:8080/"
+            - name: RPS
+              value: "5"
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

@@ -70,9 +70,11 @@ updates:
     commit-message:
       prefix: analyzer
 
-  # Its image's base images (golang, distroless) in apps/analyzer/Dockerfile
+  # The base images (golang, distroless) of the analyzer and of the example workload (apps/demo)
   - package-ecosystem: docker
-    directory: /apps/analyzer
+    directories:
+      - /apps/analyzer
+      - /apps/demo
     schedule:
       interval: weekly
       day: monday
