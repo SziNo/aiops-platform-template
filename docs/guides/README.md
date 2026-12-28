@@ -52,6 +52,7 @@ read the other guides. The CI/CD and the scripts guides assume you know what the
 | `aiops/`          | [01-the-analyzer.md](aiops/01-the-analyzer.md)                                  | the AIOps analyzer: snapshot, the three steps, the evidence, the score               |
 |                   | [02-the-model-step.md](aiops/02-the-model-step.md)                              | the model step: the prompt, the fences, the validation, the fallback                 |
 |                   | [03-traces-and-general-alerts.md](aiops/03-traces-and-general-alerts.md)        | traces with no change in the app (Beyla, Tempo), the general alerts per service      |
+|                   | [04-the-analyzer-in-the-cluster.md](aiops/04-the-analyzer-in-the-cluster.md)    | the analyzer's webhook, image, rights, Bedrock role and Alertmanager route           |
 | `questions/`      | [check-questions.md](questions/check-questions.md)                              | questions per topic, the answers folded                                              |
 
 ## How every infrastructure guide is built

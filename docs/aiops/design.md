@@ -143,12 +143,14 @@ Everything behind one switch, as observability and GitOps are:
 - **`enable_aiops`** (needs `enable_observability`).
 - **Tempo** (traces, a small volume, its own retention) and its **metrics-generator** (span metrics and the service
   graph as Prometheus metrics: the topology with no code). Apps and Beyla send OTLP to Tempo directly _(P4a: done)_.
-- **The analyzer:** a Deployment in the namespace `aiops`, `restricted` pod security, distroless image, a NetworkPolicy
-  (only Alertmanager may call its webhook).
-- **Read-only rights:** a ClusterRole for events, pods, deployments, replicasets, Argo CD Applications; **no Secrets**.
+- **The analyzer:** a Deployment in the namespace `aiops`, the `restricted` profile met by the pod itself, a
+  distroless image from GHCR; its webhook takes only requests with a shared token (the cluster enforces no
+  NetworkPolicy, so a policy would not be a check) _(P4b: done)_.
+- **Read-only rights:** a ClusterRole for events, pods, deployments, replicasets, Argo CD Applications; **no Secrets**
+  _(P4b: done)_.
 - **Bedrock** through Pod Identity, the model only through the EU inference profile (the cost guardian's policy
   pattern).
-- **Alertmanager:** a receiver and a route to the analyzer's webhook.
+- **Alertmanager:** a receiver and a route to the analyzer's webhook, the token from a mounted Secret _(P4b: done)_.
 - `cost-estimate.sh`: Tempo's volume and the analyzer's pod.
 - **Zero-code telemetry,** so that an app needs no change: Grafana Beyla (eBPF), Tempo's span metrics and service
   graph, general alert rules on them per service (error rate, latency) _(P4a: done)_; Alloy's log processing for

@@ -52,3 +52,36 @@ updates:
   #     interval: weekly
   #   cooldown:
   #     default-days: 7
+
+  # ---------- AIOps: the analyzer (apps/analyzer) ----------
+  # Its Go modules (the AWS SDK): a vulnerable version fails analyzer-vuln, so it should not wait for a person
+  - package-ecosystem: gomod
+    directory: /apps/analyzer
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Budapest
+    cooldown:
+      default-days: 7
+    groups:
+      analyzer-go: # all module updates in ONE pull request
+        patterns: ["*"]
+    commit-message:
+      prefix: analyzer
+
+  # Its image's base images (golang, distroless) in apps/analyzer/Dockerfile
+  - package-ecosystem: docker
+    directory: /apps/analyzer
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Budapest
+    cooldown:
+      default-days: 7
+    groups:
+      analyzer-images:
+        patterns: ["*"]
+    commit-message:
+      prefix: analyzer

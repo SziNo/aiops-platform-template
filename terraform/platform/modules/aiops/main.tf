@@ -9,8 +9,8 @@
 #   grafana.tf  Tempo as a Grafana data source
 #   alerts.tf   the general alerts per service, on the span metrics (a local chart: the PrometheusRule CRD
 #               comes with kube-prometheus-stack, in the same apply)
-#
-# The analyzer's Deployment, its read-only rights, its Bedrock role and the Alertmanager route come in the next step.
+#   analyzer.tf the analyzer (phase P4b): its webhook token, read-only rights, Bedrock role, Deployment and Service.
+#               Only with settings.analyzer_image set. Alertmanager's route to it: the root's aiops.tf.
 # ==========================================================================================
 
 locals {
@@ -20,6 +20,7 @@ locals {
   tempo_service = "tempo.${local.namespace}.svc.cluster.local"
   otlp_http     = "http://${local.tempo_service}:4318"
   tempo_query   = "http://${local.tempo_service}:3200"
+  analyzer      = var.settings.analyzer_image != ""
   # kube-prometheus-stack's Prometheus Service: <release>-prometheus (observability/prometheus.tf)
   prometheus_write = "http://kube-prometheus-stack-prometheus.${var.monitoring_namespace}.svc.cluster.local:9090/api/v1/write"
 }

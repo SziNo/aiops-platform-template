@@ -9,8 +9,9 @@ Two things a project can do with it, and they are independent:
 
 > **Status:** the analyzer's offline part works today (phases P2-P3: `replay` and `score`, with the rules or the
 > model). The telemetry is in the platform (P4a: traces with no change in the app, the metrics made from them, the
-> general alerts; not yet tried on a live cluster). The analyzer in the cluster (its webhook, the collectors) comes with
-> phases P4b-P5; until then the sections marked _(planned)_ describe the target, not something you can run.
+> general alerts) and so is the analyzer's webhook (P4b: it receives every Alertmanager notification); neither is
+> tried on a live cluster yet. The collectors and the live analysis come with phase P5; until then the sections marked
+> _(planned)_ describe the target, not something you can run.
 
 ## 1. Have its incidents analyzed
 
