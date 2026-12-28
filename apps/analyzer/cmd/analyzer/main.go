@@ -2,7 +2,7 @@
 //
 //	analyzer replay -in <collection> [-set dev] -out <answers> [-method rules|naive|model] [model flags]
 //	analyzer score  -in <collection> [-set dev] -answers <answers>
-//	analyzer serve  [-listen :8080] [-keep 50]   (the token in ANALYZER_WEBHOOK_TOKEN)
+//	analyzer serve  [-listen :8080] [-keep 50] [source and model flags]   (the token in ANALYZER_WEBHOOK_TOKEN)
 //	analyzer -version
 //
 // A collection is a folder of incident snapshots with their truth (docs/aiops/formats.md).
@@ -20,7 +20,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/collect"
+	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/live"
 	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/llm"
+	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/pipeline"
 	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/run"
 	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/version"
 	"github.com/SziNo/aiops-platform-template/apps/analyzer/internal/webhook"
@@ -30,7 +33,9 @@ const usage = `usage:
   analyzer replay -in <collection> [-set dev|holdout] -out <answers> [-method rules|naive|model]
                   [-model-id eu.amazon.nova-lite-v1:0] [-region eu-west-1] [-max-calls 50]
   analyzer score  -in <collection> [-set dev|holdout] -answers <answers>
-  analyzer serve  [-listen :8080] [-keep 50]   (the webhook token in ANALYZER_WEBHOOK_TOKEN)
+  analyzer serve  [-listen :8080] [-keep 50] [-prometheus URL] [-loki URL] [-tempo URL] [-kube-api URL]
+                  [-settle 60s] [-lookback 30m] [-method rules|model] [-model-id ...] [-max-calls-per-hour 20]
+                  (the webhook token in ANALYZER_WEBHOOK_TOKEN)
   analyzer -version`
 
 func main() {
@@ -85,9 +90,25 @@ func main() {
 	case "serve":
 		fs := flag.NewFlagSet("serve", flag.ExitOnError)
 		listen := fs.String("listen", ":8080", "the address to listen on")
-		keep := fs.Int("keep", 50, "how many notifications to keep for GET /recent")
+		keep := fs.Int("keep", 50, "how many notifications and diagnoses to keep for GET /recent and /diagnoses")
+		var o serveOptions
+		fs.StringVar(&o.sources.Prometheus, "prometheus", "", "Prometheus' URL (empty: no metrics)")
+		fs.StringVar(&o.sources.Loki, "loki", "", "Loki's URL (empty: no logs)")
+		fs.StringVar(&o.sources.Tempo, "tempo", "", "Tempo's URL (empty: no traces)")
+		fs.StringVar(&o.kubeAPI, "kube-api", "", "the Kubernetes API, e.g. http://127.0.0.1:8001 through kubectl proxy (empty: in-cluster, or off outside a pod)")
+		fs.DurationVar(&o.cfg.Settle, "settle", 60*time.Second, "wait this long after a group's first notification before analyzing it")
+		fs.DurationVar(&o.cfg.Lookback, "lookback", 30*time.Minute, "collect from this long before the first alert")
+		fs.DurationVar(&o.cfg.Timeout, "timeout", 2*time.Minute, "one analysis at most this long")
+		fs.StringVar(&o.method, "method", "rules", "rules or model")
+		fs.StringVar(&o.modelID, "model-id", "eu.amazon.nova-lite-v1:0", "the Bedrock model or inference profile (model)")
+		fs.StringVar(&o.region, "region", os.Getenv("AWS_REGION"), "the AWS region of Bedrock (model; default: $AWS_REGION)")
+		fs.IntVar(&o.cfg.MaxCallsPerHour, "max-calls-per-hour", 20, "the model's budget; beyond it the rules answer (model)")
+		fs.IntVar(&o.maxTokens, "max-tokens", 800, "the longest answer, in tokens (model)")
+		fs.Float64Var(&o.cfg.PriceIn, "price-in", 0.06, "USD per million input tokens, for the log line's cost")
+		fs.Float64Var(&o.cfg.PriceOut, "price-out", 0.24, "USD per million output tokens")
 		_ = fs.Parse(os.Args[2:])
-		if err := serve(*listen, os.Getenv("ANALYZER_WEBHOOK_TOKEN"), *keep); err != nil {
+		o.cfg.Keep = *keep
+		if err := serve(*listen, os.Getenv("ANALYZER_WEBHOOK_TOKEN"), *keep, o); err != nil {
 			fail(err.Error())
 		}
 	default:
@@ -95,14 +116,55 @@ func main() {
 	}
 }
 
-// serve runs the webhook until SIGTERM (the kubelet stopping the pod) or SIGINT, then lets the requests in flight
-// finish. Logs are JSON lines on stdout: Alloy collects them into Loki like any pod's.
-func serve(listen, token string, keep int) error {
+// serveOptions are serve's flags beyond the listener.
+type serveOptions struct {
+	sources   collect.Sources
+	kubeAPI   string
+	cfg       live.Config
+	method    string
+	modelID   string
+	region    string
+	maxTokens int
+}
+
+// serve runs the webhook and the live analysis until SIGTERM (the kubelet stopping the pod) or SIGINT, then lets
+// the requests in flight finish. Logs are JSON lines on stdout: Alloy collects them into Loki like any pod's.
+func serve(listen, token string, keep int, o serveOptions) error {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	h, err := webhook.New(token, keep, log)
 	if err != nil {
 		return fmt.Errorf("ANALYZER_WEBHOOK_TOKEN: %w", err)
 	}
+
+	// The Kubernetes API: the given URL (kubectl proxy), or the pod's own service account, or none
+	limits := collect.DefaultLimits
+	switch {
+	case o.kubeAPI != "":
+		o.sources.Kube = &collect.Kube{API: o.kubeAPI, HTTP: &http.Client{Timeout: limits.MaxSources}}
+	default:
+		if k, err := collect.InCluster(limits.MaxSources); err == nil {
+			o.sources.Kube = k
+		} else {
+			log.Warn("no Kubernetes source", "reason", err.Error())
+		}
+	}
+	switch o.method {
+	case "rules":
+	case "model":
+		m, err := llm.NewBedrock(context.Background(), o.region, o.modelID, int32(min(o.maxTokens, 4096))) // #nosec G115 -- capped
+		if err != nil {
+			return err
+		}
+		o.cfg.Model, o.cfg.Limits = m, pipeline.DefaultModelOptions
+	default:
+		return fmt.Errorf("-method must be rules or model, not %q", o.method)
+	}
+	analysis := live.New(o.cfg, collect.New(o.sources, limits), log)
+	h.OnNotification(analysis.Notify)
+	h.Route("/diagnoses", analysis.Diagnoses)
+	log.Info("live analysis", "method", o.method, "prometheus", o.sources.Prometheus != "", "loki", o.sources.Loki != "",
+		"tempo", o.sources.Tempo != "", "kubernetes", o.sources.Kube != nil, "settle", o.cfg.Settle.String())
+
 	srv := &http.Server{
 		Addr:              listen,
 		Handler:           h.Mux(),

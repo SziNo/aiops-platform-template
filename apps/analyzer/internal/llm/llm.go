@@ -6,7 +6,8 @@ import "context"
 
 // Usage is what one call cost, in tokens.
 type Usage struct {
-	InputTokens, OutputTokens int
+	InputTokens  int `json:"input"`
+	OutputTokens int `json:"output"`
 }
 
 // Add sums two usages.

@@ -1,8 +1,8 @@
 # The analyzer's container image: built and smoke-tested on every pull request, pushed to GHCR from main.
 #   ghcr.io/<owner>/<repo>/analyzer:<git sha>   (the platform's tfvars: aiops.analyzer_image)
 # GHCR, not ECR: the image belongs to the template, not to one AWS account, CI needs no AWS role (GITHUB_TOKEN
-# pushes it), and the nodes pull it through the NAT like any public image. The package must be PUBLIC once
-# (docs/guides/aiops/04-the-analyzer-in-the-cluster.md): a new GHCR package starts private.
+# pushes it), and the nodes pull it through the NAT like any public image. The package must be PUBLIC: from a
+# public repository it is by itself, from a private one it must be changed once (docs/guides/aiops/04-...md).
 name: analyzer-image
 
 on:

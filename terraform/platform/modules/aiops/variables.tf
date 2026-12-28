@@ -7,6 +7,7 @@ variable "settings" {
     tempo_volume_gi       = number
     analyzer_image        = string # "" = no analyzer (the telemetry alone)
     bedrock_model_id      = string
+    model_calls_per_hour  = number # 0 = the rules alone
     alerts = object({
       error_ratio             = number
       latency_p95_seconds     = number

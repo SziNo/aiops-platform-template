@@ -21,8 +21,10 @@ locals {
   otlp_http     = "http://${local.tempo_service}:4318"
   tempo_query   = "http://${local.tempo_service}:3200"
   analyzer      = var.settings.analyzer_image != ""
-  # kube-prometheus-stack's Prometheus Service: <release>-prometheus (observability/prometheus.tf)
-  prometheus_write = "http://kube-prometheus-stack-prometheus.${var.monitoring_namespace}.svc.cluster.local:9090/api/v1/write"
+  # kube-prometheus-stack's Prometheus Service: <release>-prometheus (observability/prometheus.tf); Loki's: loki
+  prometheus       = "http://kube-prometheus-stack-prometheus.${var.monitoring_namespace}.svc.cluster.local:9090"
+  prometheus_write = "${local.prometheus}/api/v1/write"
+  loki             = "http://loki.${var.monitoring_namespace}.svc.cluster.local:3100"
 }
 
 resource "kubernetes_namespace_v1" "this" {

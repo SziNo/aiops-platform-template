@@ -74,10 +74,12 @@ go test ./internal/webhook/                     # token, payload, size limit, ne
 ANALYZER_WEBHOOK_TOKEN=a-local-token-of-16+ go run ./cmd/analyzer serve -listen 127.0.0.1:8080
 ```
 
-**The first image** (once per repository): merge to main, wait for the `analyzer-image` workflow, then make the
-package public (a new GHCR package starts private, and the nodes have no credentials for it): on GitHub, your
-profile → Packages → `aiops-platform-template/analyzer` → Package settings → Change visibility → Public. The workflow's
-summary prints the line for `terraform/platform/terraform.tfvars` (`analyzer_image = "ghcr.io/..."`).
+**The first image** (once per repository): merge to main and wait for the `analyzer-image` workflow. The package
+must be public, because the nodes have no credentials for GHCR. A package linked to a **public** repository (the
+image's `org.opencontainers.image.source` label does that) comes out public by itself; from a **private** repository
+it comes out private: then on GitHub, your profile → Packages → `<repo>/analyzer` → Package settings → Change
+visibility → Public. The workflow's summary prints the line for `terraform/platform/terraform.tfvars`
+(`analyzer_image = "ghcr.io/..."`).
 
 On a live cluster (phase P7):
 
