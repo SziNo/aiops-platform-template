@@ -196,7 +196,7 @@ optional extra that makes the diagnosis better ([how-to-use.md](how-to-use.md)):
 | P4b   | the analyzer in the cluster: its webhook, the Deployment, rights, Pod Identity, the Alertmanager route          | no (plans) |
 | P5a   | the live collectors (Prometheus, Loki, Tempo, Kubernetes, Argo CD) into the same data model; the live diagnosis | no (tests) |
 | P5b   | the `record` mode (snapshots in the platform's format), the AIOps dashboard in Grafana                          | no (tests) |
-| P6    | app-independent fault scenarios that write `truth.json` themselves; the example workload in `k8s/examples`      | no         |
+| P6    | app-independent fault scenarios that write `truth.json` themselves; the example workload in `k8s/examples`      | no (tests) |
 | P7    | a short live run on the example workload (the loop works; not a measurement), the READMEs; done                 | yes        |
 | later | anomalies without a model (z-score, `predict_linear`); a fix proposed as a pull request                         | -          |
 

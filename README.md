@@ -71,8 +71,8 @@ Examples to copy: [examples/incidents](examples/incidents).
 | P4b   | the analyzer in the cluster: its webhook, Deployment, read-only rights, Bedrock role, the Alertmanager route  | done (to be tried live in P7)                |
 | P5a   | the live analysis: the collectors (Prometheus, Loki, Tempo, Kubernetes, Argo CD), a diagnosis per alert group | done (to be tried live in P7)                |
 | P5b   | the `record` mode (a live snapshot saved in the platform's format), the AIOps dashboard in Grafana            | done (to be tried live in P7)                |
-| P6    | app-independent fault scenarios that write the truth themselves, the example workload under `k8s/examples`    |                                              |
-| P7    | a short live run on the example workload: the loop works; done                                                |                                              |
+| P6    | app-independent fault scenarios that write the truth themselves, the example workload under `k8s/examples`    | done (to be tried live in P7)                |
+| P7    | a short live run on the example workload ([the checklist](docs/aiops/live-test.md)): the loop works; done     |                                              |
 
 ## Projects built on this platform
 

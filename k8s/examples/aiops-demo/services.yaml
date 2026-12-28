@@ -1,0 +1,192 @@
+# The AIOps example workload: frontend -> cart -> pricing, three copies of apps/demo calling each other over HTTP.
+# No tracing code: Beyla traces them; their logs are JSON. scripts/aiops-scenario.sh breaks them on purpose.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5 # the analyzer reads the versions from the ReplicaSets; rollout undo needs them too
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: frontend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: frontend # Loki's "app" label and Beyla's service name: the same name everywhere
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        node-role: apps
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: frontend
+          image: demo # set by scripts/aiops-demo.sh: ghcr.io/<owner>/<repo>/demo:<git sha>
+          args: ["serve"]
+          env:
+            - name: NAME
+              value: "frontend"
+            - name: CALLS
+              value: "http://cart:8080/"
+            - name: BALLAST_MB
+              value: "40"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 10m, memory: 64Mi }
+            limits: { memory: 96Mi } # the ballast (40 MiB) fits; the oom scenario lowers this to 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+spec:
+  selector:
+    app.kubernetes.io/name: frontend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cart
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5 # the analyzer reads the versions from the ReplicaSets; rollout undo needs them too
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cart
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cart # Loki's "app" label and Beyla's service name: the same name everywhere
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        node-role: apps
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cart
+          image: demo # set by scripts/aiops-demo.sh: ghcr.io/<owner>/<repo>/demo:<git sha>
+          args: ["serve"]
+          env:
+            - name: NAME
+              value: "cart"
+            - name: CALLS
+              value: "http://pricing:8080/"
+            - name: BALLAST_MB
+              value: "40"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 10m, memory: 64Mi }
+            limits: { memory: 96Mi } # the ballast (40 MiB) fits; the oom scenario lowers this to 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cart
+spec:
+  selector:
+    app.kubernetes.io/name: cart
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pricing
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5 # the analyzer reads the versions from the ReplicaSets; rollout undo needs them too
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pricing
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pricing # Loki's "app" label and Beyla's service name: the same name everywhere
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        node-role: apps
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: pricing
+          image: demo # set by scripts/aiops-demo.sh: ghcr.io/<owner>/<repo>/demo:<git sha>
+          args: ["serve"]
+          env:
+            - name: NAME
+              value: "pricing"
+            - name: BALLAST_MB
+              value: "40"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 10m, memory: 64Mi }
+            limits: { memory: 96Mi } # the ballast (40 MiB) fits; the oom scenario lowers this to 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pricing
+spec:
+  selector:
+    app.kubernetes.io/name: pricing
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

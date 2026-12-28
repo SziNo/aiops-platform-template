@@ -323,3 +323,34 @@ the live run (P7).
 read back by `snapshot.Read` and `diagnosis.Read`, bad ids refused; a local `serve` run recording and downloading;
 shellcheck; the dashboard JSON parses. **Not tested yet:** the dashboard in a real Grafana (the panels' queries) and
 the volume: the live run (P7).
+
+## Phase 6: fault scenarios and the example workload
+
+**What was done**
+
+- `apps/demo`: one small Go service (standard library only): `serve` calls its downstream services and fails as
+  told by its environment (error rate, latency, message), holds a memory ballast; `load` sends steady traffic.
+  Tests, golangci-lint, and `.github/workflows/demo-image.yml`: two images per commit on GHCR, the healthy one and a
+  faulty one (30 % of requests fail), both smoke-tested.
+- `k8s/examples/aiops-demo`: frontend → cart → pricing, and the load; restricted pods, no service account token.
+- `scripts/aiops-demo.sh` (up, status, down) and `scripts/aiops-scenario.sh` (bad-release, bad-config, oom,
+  dependency-down): break, wait for the diagnosis, put back, record, write `truth.json`.
+- [docs/aiops/live-test.md](live-test.md): the P7 checklist, from an empty account to an empty account.
+- [docs/guides/aiops/07-fault-scenarios.md](../guides/aiops/07-fault-scenarios.md).
+
+**Why: the decisions**
+
+| Decision             | Chosen                                                             | Instead of                                                                                                                     |
+| -------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| The example workload | a small service of our own, three copies calling each other        | a public demo (Online Boutique: eleven services, a lot of memory on small nodes, and its faults are not switched from outside) |
+| Its faults           | environment variables, and a faulty image built from the same code | fault endpoints in the code: the scenarios would then need to know the app; with env and images they work on any Deployment    |
+| The scenarios' tool  | kubectl, in a script                                               | Chaos Mesh: one more component in the cluster; the four scenarios need nothing it adds. It stays an option for network faults  |
+| The truth            | written by the scenario, from the recording                        | written by hand: slow, and the alert ids of a live incident are fingerprints nobody types correctly                            |
+| How it is deployed   | `kubectl apply` by a script, not Argo CD                           | Argo CD: it would change a scenario's break back within minutes (git is the source of truth there)                             |
+| The demo image tag   | the last commit that touched `apps/demo`, found by the script      | a moving tag (`:main`): the analyzer reads versions from tags, and a moving tag says nothing about what runs                   |
+
+**After the merge:** `./scripts/github-setup.sh` again (`demo-image` is a required check now).
+
+**Tested without a cluster:** the demo's tests and lint, the manifests rendered and checked (kubeconform), the
+scripts (shellcheck), the truth-writing jq on an example snapshot (it gives the example's own truth). **Not tested
+yet:** everything in the cluster: the live test (P7).

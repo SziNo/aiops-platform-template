@@ -11,8 +11,8 @@ Two things a project can do with it, and they are independent:
 > model). The telemetry is in the platform (P4a: traces with no change in the app, the metrics made from them, the
 > general alerts), and so is the live analysis (P4b-P5a: every Alertmanager notification becomes a diagnosis, from
 > the metrics, logs, traces and changes around it), each one recorded as a snapshot and shown on the AIOps dashboard
-> (P5b); none of it is tried on a live cluster yet. The fault scenarios come with phase P6; until then the sections
-> marked _(planned)_ describe the target, not something you can run.
+> (P5b); the fault scenarios record incidents with a known cause (P6). None of it is tried on a live cluster yet:
+> that is phase P7 ([the checklist](live-test.md)).
 
 ## 1. Have its incidents analyzed
 

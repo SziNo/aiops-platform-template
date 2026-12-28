@@ -1,0 +1,86 @@
+# The AIOps example workload (apps/demo): tested, built and smoke-tested on every pull request; pushed to GHCR from
+# main as two images of the same commit:
+#   ghcr.io/<owner>/<repo>/demo:<git sha>          the healthy one (k8s/examples/aiops-demo)
+#   ghcr.io/<owner>/<repo>/demo:<git sha>-faulty   30 % of its requests fail: the bad-release scenario's new version
+# scripts/aiops-demo.sh finds the tag (the last commit on main that touched apps/demo or this file).
+name: demo-image
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - apps/demo/**
+      - .github/workflows/demo-image.yml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: demo-image-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  demo-image:
+    name: demo-image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: apps/demo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/demo/go.mod
+          cache: false # no dependencies to cache
+      - name: Test
+        run: go test -race ./...
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: v2.16.0
+          working-directory: apps/demo
+      - name: Build both images and smoke-test them
+        run: |
+          docker buildx build --platform linux/amd64 --load --tag demo:ci .
+          docker buildx build --platform linux/amd64 --load --build-arg FAULTY=0.3 --tag demo:ci-faulty .
+          ../../.github/scripts/demo-smoke-test.sh demo:ci demo:ci-faulty
+
+  push:
+    name: push
+    needs: demo-image
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # push to GHCR with GITHUB_TOKEN
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, test and push both (once per commit)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          image="ghcr.io/${REPOSITORY,,}/demo:$SHA"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+          if docker manifest inspect "$image-faulty" > /dev/null 2>&1; then
+            echo "Images for $SHA already exist: nothing to push"
+            exit 0
+          fi
+          labels=(--label "org.opencontainers.image.source=https://github.com/$REPOSITORY" --label "org.opencontainers.image.revision=$SHA")
+          docker buildx build --platform linux/amd64 --load "${labels[@]}" --tag "$image" apps/demo
+          docker buildx build --platform linux/amd64 --load "${labels[@]}" --build-arg FAULTY=0.3 --tag "$image-faulty" apps/demo
+          .github/scripts/demo-smoke-test.sh "$image" "$image-faulty"
+          docker push "$image"
+          docker push "$image-faulty"
+          echo "### Pushed \`$image\` and \`$image-faulty\`" >> "$GITHUB_STEP_SUMMARY"

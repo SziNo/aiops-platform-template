@@ -1,0 +1,17 @@
+# An EXAMPLE, applied by nothing but scripts/aiops-demo.sh (not by Argo CD: it is not under k8s/apps/), into the
+# namespace aiops-demo:
+#   ./scripts/aiops-demo.sh up        # the namespace, the three services and the load, with the newest demo image
+#   ./scripts/aiops-demo.sh down      # the namespace and everything in it
+# The image name "demo" is replaced by the script with ghcr.io/<owner>/<repo>/demo:<git sha> (demo-image.yml).
+# CI renders it and checks it against the Kubernetes schemas (terraform-pr.yml, job helm-charts).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: aiops-demo
+    includeSelectors: false
+
+resources:
+  - services.yaml
+  - load.yaml
