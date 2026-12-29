@@ -69,3 +69,39 @@ spec:
           annotations:
             summary: '{{ "{{" }} $labels.service {{ "}}" }}: p95 latency {{ "{{" }} $value | humanizeDuration {{ "}}" }}'
             description: 'The 95th percentile of the server requests of {{ "{{" }} $labels.service {{ "}}" }} ({{ "{{" }} $labels.k8s_namespace_name {{ "}}" }}) is above {{ $latency }}s and {{ $jump }} times its last hour, for {{ $for }}.'
+
+    # A container that keeps restarting, or was killed for memory. Fast on purpose: a bad rollout often hurts no
+    # user at first (the old pod keeps serving while the new one crash-loops), so the error and latency alerts
+    # stay quiet, and kube-prometheus-stack's KubePodCrashLooping waits 15 minutes. Found by the live test (P7):
+    # the oom scenario raised no alert within 15 minutes. The container's name becomes the alert's service.
+    - name: aiops-workload-alerts
+      rules:
+        - alert: AIOpsContainerRestarting
+          expr: |
+            label_replace(
+              sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total[10m])) >= 2,
+              "service", "$1", "container", "(.*)"
+            )
+          for: {{ $for }}
+          labels:
+            severity: warning
+            source: aiops-general
+          annotations:
+            summary: '{{ "{{" }} $labels.container {{ "}}" }} in {{ "{{" }} $labels.pod {{ "}}" }} restarted {{ "{{" }} $value | printf "%.0f" {{ "}}" }} times in 10 minutes'
+            description: 'The container {{ "{{" }} $labels.container {{ "}}" }} of {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }} keeps restarting: a crash, a failing probe, or a kill.'
+
+        - alert: AIOpsContainerOOMKilled
+          expr: |
+            label_replace(
+              (max by (namespace, pod, container) (kube_pod_container_status_last_terminated_reason{reason="OOMKilled"}) == 1)
+              and on (namespace, pod, container)
+              (sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total[10m])) > 0),
+              "service", "$1", "container", "(.*)"
+            )
+          for: {{ $for }}
+          labels:
+            severity: warning
+            source: aiops-general
+          annotations:
+            summary: '{{ "{{" }} $labels.container {{ "}}" }} in {{ "{{" }} $labels.pod {{ "}}" }} was killed: out of memory'
+            description: 'The container {{ "{{" }} $labels.container {{ "}}" }} of {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }} was OOM-killed and restarted in the last 10 minutes: its memory limit is below what it uses.'

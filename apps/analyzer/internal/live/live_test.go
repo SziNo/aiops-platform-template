@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -253,5 +254,59 @@ func untar(t *testing.T, b []byte, dir string) []string {
 		if err := os.WriteFile(path, content, 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestOnlyNewAlertsStartAnAnalysis(t *testing.T) {
+	l, src, results := newLive(t, Config{Settle: 10 * time.Millisecond, Lookback: 30 * time.Minute, Timeout: time.Second, Keep: 5})
+	old := alert("a1", "cart", false)
+	l.Notify(notification("g", old))
+	wait(t, results)
+
+	// Alertmanager re-sends the group while it fires: nothing new, no analysis
+	l.Notify(notification("g", old))
+	select {
+	case r := <-results:
+		t.Fatalf("analyzed again: %+v", r)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	// A new alert joins the still-firing group: only it is analyzed, and the window starts from IT
+	fresh := alert("a2", "pricing", false)
+	fresh.FiredAt = fired.Add(9 * time.Minute)
+	l.now = func() time.Time { return fired.Add(12 * time.Minute) }
+	l.Notify(notification("g", old, fresh))
+	r := wait(t, results)
+	if r.Collected["alerts"] != 1 {
+		t.Fatalf("alerts %d", r.Collected["alerts"])
+	}
+	w := src.windows[len(src.windows)-1]
+	if !w.From.Equal(fresh.FiredAt.Add(-30*time.Minute)) || len(w.Services) != 1 || w.Services[0] != "pricing" {
+		t.Fatalf("window %+v", w)
+	}
+
+	// The same alert resolving and firing again (a new start) is new again
+	again := old
+	again.FiredAt = fired.Add(20 * time.Minute)
+	l.Notify(notification("g", old, fresh, again))
+	if r := wait(t, results); r.Collected["alerts"] != 1 {
+		t.Fatalf("re-fired alert: %+v", r)
+	}
+}
+
+// failing answers nothing the checks accept: the rules answer, and the result says so.
+type failing struct{}
+
+func (failing) Ask(context.Context, string, string) (string, llm.Usage, error) {
+	return "", llm.Usage{}, errors.New("no credentials")
+}
+
+func TestAFallbackIsTheRules(t *testing.T) {
+	l, _, results := newLive(t, Config{Settle: 10 * time.Millisecond, Timeout: time.Second, Keep: 5,
+		Model: failing{}, MaxCallsPerHour: 5, Limits: pipeline.DefaultModelOptions})
+	l.Notify(notification("g", alert("a1", "cart", false)))
+	r := wait(t, results)
+	if r.Method != "rules" || !strings.Contains(r.Fallback, "no credentials") {
+		t.Fatalf("result %+v", r)
 	}
 }

@@ -1,3 +1,4 @@
+# chart: https://grafana-community.github.io/helm-charts tempo tempo_chart_version   (CI renders it with this file: .github/scripts/render-external-charts.sh)
 # Tempo in one pod (the chart's only mode), the traces on its gp3 volume. Retention, volume size and the
 # remote-write address come from Terraform (tempo.tf: set).
 # Check a key against the chart: helm show values grafana-community/tempo --version <v> | grep -n <key>

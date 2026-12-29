@@ -89,3 +89,45 @@ tests:
             exp_annotations:
               summary: "api: p95 latency 955ms"
               description: "The 95th percentile of the server requests of api (shop) is above 0.5s and 2 times its last hour, for 5m."
+
+  # ---------- A container that keeps restarting, or is OOM-killed ----------
+  # shop/cart-new: a new pod killed for memory, restarted at minutes 2, 3, 5, 8 (the kubelet's back-off).
+  # shop/cart-old: the old pod, serving, never restarted: no alert for it.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{namespace="shop",pod="cart-new",container="cart"}'
+        values: "0 0 1 2 2 3 3 3 4 4 4 4 4 4 4 4 4 4 4 4"
+      - series: 'kube_pod_container_status_last_terminated_reason{namespace="shop",pod="cart-new",container="cart",reason="OOMKilled"}'
+        values: "_ _ 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1"
+      - series: 'kube_pod_container_status_restarts_total{namespace="shop",pod="cart-old",container="cart"}'
+        values: "0x19"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: AIOpsContainerOOMKilled
+        exp_alerts: [] # killed once, but not yet for 5 minutes
+      - eval_time: 9m
+        alertname: AIOpsContainerOOMKilled
+        exp_alerts:
+          - exp_labels:
+              namespace: shop
+              pod: cart-new
+              container: cart
+              service: cart
+              severity: warning
+              source: aiops-general
+            exp_annotations:
+              summary: "cart in cart-new was killed: out of memory"
+              description: "The container cart of shop/cart-new was OOM-killed and restarted in the last 10 minutes: its memory limit is below what it uses."
+      - eval_time: 9m
+        alertname: AIOpsContainerRestarting
+        exp_alerts:
+          - exp_labels:
+              namespace: shop
+              pod: cart-new
+              container: cart
+              service: cart
+              severity: warning
+              source: aiops-general
+            exp_annotations:
+              summary: "cart in cart-new restarted 4 times in 10 minutes"
+              description: "The container cart of shop/cart-new keeps restarting: a crash, a failing probe, or a kill."

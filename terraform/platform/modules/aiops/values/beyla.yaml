@@ -1,3 +1,4 @@
+# chart: https://grafana.github.io/helm-charts beyla beyla_chart_version   (CI renders it with this file: .github/scripts/render-external-charts.sh)
 # Beyla, eBPF instrumentation: a DaemonSet on the app nodes. Where it sends the traces comes from Terraform
 # (beyla.tf: otel_traces_export, Tempo's OTLP over HTTP).
 # Check a key against the chart: helm show values grafana/beyla --version <v> | grep -n <key>

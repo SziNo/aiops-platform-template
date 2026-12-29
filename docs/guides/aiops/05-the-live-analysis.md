@@ -44,10 +44,15 @@ flowchart LR
 
 ## The code
 
-**One analysis per alert group.** Alertmanager sends a group (by default, the alerts of one namespace) and sends it
-again as it changes. The first notification of a group starts a 60-second wait (`-settle`); later ones only replace
-the group's alert list, because Alertmanager always sends the whole group. A notification with only resolved alerts
-starts nothing. One analysis runs at a time: the sources and the model are never hammered.
+**One analysis per set of new alerts.** Alertmanager sends a group (by default, the alerts of one namespace) and
+sends it again as it changes. Only the group's **new** firing alerts count: those not analyzed before (an alert is its
+fingerprint and its start, so one that resolves and fires again is new). The first notification with new alerts starts
+a 60-second wait (`-settle`); later ones only replace the list. A group re-sent with nothing new, or with only
+resolved alerts, starts nothing. One analysis runs at a time: the sources and the model are never hammered.
+
+Why only the new ones (the live test, P7): an incident that began while an earlier one's alerts still fired came in
+the same group; with the old alerts in it, the window was anchored on the old first alert, and the new cause (a
+deploy minutes later) looked like it came after the incident had started.
 
 **The window** runs from 30 minutes before the group's first alert (`-lookback`) to now, in the namespaces the alerts
 name (`namespace`, `k8s_namespace_name`) and their services. The rules then look 15 minutes back from the first alert
@@ -63,12 +68,14 @@ did). An older ReplicaSet taking over again is a rollback; its time is the Deplo
 Argo CD sync within two minutes gives the deploy its commit. An OOM kill leaves no event in the namespace, so the
 pods' last container state is read too.
 
-**Logs are read where they are,** not reshaped in Alloy: Loki filters the error-looking lines, and the analyzer reads
-each one as JSON, logfmt or plain text. No change in the observability stack, and lines stored before work too.
+**Logs are read where they are,** not reshaped in Alloy: Loki filters the error-looking lines, the newest ones when
+there are more than the limit (the oldest ones crowded out a new cause in the live test), and the analyzer reads each
+one as JSON, logfmt or plain text. No change in the observability stack, and lines stored before work too.
 
 **The model** runs only with `-method model` and only while the hourly budget lasts (`model_calls_per_hour` in the
 tfvars; 0 means the rules alone and no Bedrock call at all). After the budget, and whenever the model's answer fails
-a check, the rules' diagnosis stands, with the reason in the result.
+a check, the rules' diagnosis stands: the result then says `"method": "rules"`, with the reason in `fallback`, and so
+does the dashboard.
 
 **The result** is one JSON log line (`"msg":"diagnosis"`: the cause, its kind, the first step, the confidence, the
 explanation, the cost) and an entry in `GET /diagnoses` (the full diagnosis, what was collected, the warnings).

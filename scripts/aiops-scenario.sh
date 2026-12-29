@@ -18,7 +18,9 @@
 # What it writes: recordings/collection/dev/<incident>/ (the snapshot + truth.json) and recordings/answers/<incident>.json
 # (the live diagnosis). Then: cd apps/analyzer && go run ./cmd/analyzer score -in ../../recordings/collection \
 #   -set dev -answers ../../recordings/answers
-# Waits at most DIAGNOSIS_TIMEOUT seconds (default 900) for the diagnosis; the Deployment is put back either way.
+# Before it breaks anything it waits (at most QUIET_TIMEOUT seconds, default 900) until no general alert fires: a new
+# incident on top of a firing one joins its alert group (the live test, P7). Then it waits at most DIAGNOSIS_TIMEOUT
+# seconds (default 900) for the diagnosis; the Deployment is put back either way.
 # ==========================================================================================
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
@@ -32,7 +34,25 @@ snapshots="$(dirname "${BASH_SOURCE[0]}")/aiops-snapshot.sh"
 out="$REPO_ROOT/recordings"
 timeout="${DIAGNOSIS_TIMEOUT:-900}"
 container=$(kubectl -n "$ns" get deployment "$deploy" -o jsonpath='{.spec.template.spec.containers[0].name}')
-now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; } # for truth.json: UTC
+clock() { date +%H:%M:%S; }           # for you: your local time
+
+# rollout undo warns that kubectl apply's annotation is not updated: true, and harmless here (the demo is applied
+# again from its files). The warning is dropped; any other output, and a failure, are kept.
+undo() {
+  local out
+  out=$(kubectl -n "$ns" rollout undo "deployment/$deploy" 2>&1) || { echo "$out"; return 1; }
+  echo "$out" | grep -v -e 'last-applied-configuration' -e "kubectl apply' with your previous" || true
+}
+
+# The general alerts firing now, from Alertmanager itself (0 when it cannot be asked: the scenario goes on)
+firing_alerts() {
+  local pod
+  pod=$(kubectl -n monitoring get pod -l app.kubernetes.io/name=alertmanager -o name 2> /dev/null | head -n 1)
+  [ -n "$pod" ] || { echo 0; return; }
+  kubectl -n monitoring exec "$pod" -c alertmanager -- amtool alert query \
+    --alertmanager.url=http://localhost:9093 'source="aiops-general"' 2> /dev/null | tail -n +2 | grep -c . || true
+}
 
 # ---------- What the scenario breaks, how it is put back, and what the truth is ----------
 case "$scenario" in
@@ -41,20 +61,20 @@ case "$scenario" in
     [ -n "$new_image" ] || fail "bad-release needs the new image"
     category=bad_release actions='["rollback"]' what="$deploy got the image $new_image"
     break_it() { kubectl -n "$ns" set image "deployment/$deploy" "$container=$new_image"; }
-    restore() { kubectl -n "$ns" rollout undo "deployment/$deploy"; }
+    restore() { undo; }
     ;;
   bad-config)
     setting="${4:-}"
     [[ "$setting" == *=* ]] || fail "bad-config needs NAME=value"
     category=bad_configuration actions='["rollback", "fix_configuration"]' what="$deploy got the setting $setting"
     break_it() { kubectl -n "$ns" set env "deployment/$deploy" -c "$container" "$setting"; }
-    restore() { kubectl -n "$ns" rollout undo "deployment/$deploy"; }
+    restore() { undo; }
     ;;
   oom)
     limit="${4:-32Mi}"
     category=bad_configuration actions='["rollback", "fix_configuration"]' what="$deploy's memory limit lowered to $limit"
     break_it() { kubectl -n "$ns" set resources "deployment/$deploy" -c "$container" --limits="memory=$limit" --requests="memory=$limit"; }
-    restore() { kubectl -n "$ns" rollout undo "deployment/$deploy"; }
+    restore() { undo; }
     ;;
   dependency-down)
     replicas=$(kubectl -n "$ns" get deployment "$deploy" -o jsonpath='{.spec.replicas}')
@@ -67,7 +87,16 @@ case "$scenario" in
     ;;
 esac
 
-# ---------- Break, wait for the diagnosis, put back ----------
+# ---------- Wait for quiet, break, wait for the diagnosis, put back ----------
+quiet_deadline=$((SECONDS + ${QUIET_TIMEOUT:-900}))
+while true; do
+  firing=$(firing_alerts)
+  [ "$firing" = "0" ] && break
+  [ "$SECONDS" -lt "$quiet_deadline" ] || fail "$firing general alert(s) still firing after ${QUIET_TIMEOUT:-900}s: a new incident would join them"
+  info "$(clock) $firing general alert(s) still firing (an earlier incident): waiting, a new one would join their group"
+  sleep 30
+done
+
 before=$("$snapshots" diagnoses | jq -r '.[0].incident // ""')
 log "Scenario $scenario on $ns/$deploy: $what"
 started=$(now)
@@ -85,7 +114,7 @@ while [ "$SECONDS" -lt "$deadline" ]; do
     incident="$latest"
     break
   fi
-  info "$(date -u +%H:%M:%S) no new diagnosis yet"
+  info "$(clock) no new diagnosis yet"
 done
 
 log "Putting $deploy back"

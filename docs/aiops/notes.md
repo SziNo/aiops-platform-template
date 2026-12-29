@@ -354,3 +354,52 @@ the volume: the live run (P7).
 **Tested without a cluster:** the demo's tests and lint, the manifests rendered and checked (kubeconform), the
 scripts (shellcheck), the truth-writing jq on an example snapshot (it gives the example's own truth). **Not tested
 yet:** everything in the cluster: the live test (P7).
+
+## Phase 7: the live test (2026-12-29)
+
+One pass with [the checklist](live-test.md): project `aiops-platform` in eu-west-1, Karpenter, observability and the
+AIOps layer on, GitOps off, the alerts' `for` at 2 minutes. About 1.5 hours from the first apply to the end of the
+teardown (10m39s); the estimate was 0.331 USD an hour, about 1 USD in all (Cost Explorer to confirm). `leftovers.sh`:
+nothing left.
+
+**What worked, on a real cluster**
+
+- The template's smoke test: 10 of 10 (the remote-write receiver and the Alertmanager route changed nothing for it).
+- Beyla on Bottlerocket 1.72 (kernel 6.18): its eBPF programs loaded, it traced the demo with no change in it; Tempo's
+  service graph showed `user → frontend → cart → pricing`, about 5 requests a second each.
+- The span metrics, the recording rules, `AIOpsServiceErrors` (cart and frontend, a minute after the break), the
+  route to the analyzer with its token, all four collectors (no warnings: 103 changes, 1000 log lines, 21 traces, 10
+  series), the recording, the download, the truth written by the scenario, the dashboard, the score.
+- Bedrock through Pod Identity: 2,121 input and 211 output tokens for one diagnosis (once the pod had credentials).
+
+**The three scenarios**
+
+| Scenario               | Truth                   | Diagnosis                                      | Points                | What it showed                                                                                       |
+| ---------------------- | ----------------------- | ---------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------- |
+| bad-config cart (50 %) | cart, bad_configuration | cart, bad_configuration, 0.8, the rules        | 100                   | the whole loop works; the model had failed (no credentials) and the rules answered                   |
+| bad-release pricing    | pricing, bad_release    | cart, errors, 0.95, the model (pricing second) | 5.8 (the rules: -9.2) | the two incidents ran into one alert group; the window and the logs belonged to the first            |
+| oom cart (32Mi)        | cart, bad_configuration | none: no alert in 15 minutes                   | -                     | OOMKilled and CrashLoopBackOff were plain to see; the old pod kept serving, no alert was fast enough |
+
+**What it found, and what was fixed**
+
+| #   | Finding                                                                                                | Fix                                                                                                     | Where                        |
+| --- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| 1   | Tempo's chart failed on `jaeger: null` (its Service template reads the Jaeger receivers)               | the receivers stay (#14)                                                                                | here                         |
+| 2   | The analyzer's pod started one second after its Pod Identity association and got no AWS credentials    | `pod-identity-role` waits 20 seconds after a new association                                            | template (#42), merged (#15) |
+| 3   | A diagnosis by the rules after a failed model call was shown as "by the model"                         | `method` is the one that answered (`rules` after a fallback); the dashboard shows the fallback's reason | here                         |
+| 4   | Loki's limit kept the oldest 1000 lines: an earlier incident's lines crowded out the new cause's       | the newest lines (`direction=backward`), sorted back into time order                                    | here                         |
+| 5   | A new incident joining a still-firing alert group was anchored on the old first alert                  | only the group's new alerts (fingerprint + start) are analyzed, the window starts from them             | here                         |
+| 6   | The second scenario started while the first one's alerts still fired                                   | the scenario waits until no general alert fires                                                         | here                         |
+| 7   | `rollout undo`'s warning about `kubectl apply`, and UTC and local times mixed in the scenario's output | the warning dropped, local times shown (UTC stays in `truth.json`)                                      | here                         |
+| 8   | An external chart was rendered only by Terraform, during an apply (how #1 got through)                 | `external-charts` CI job; Tempo and Beyla declared in their values files                                | template (#42), here         |
+| 9   | No fast alert for a crash-looping or OOM-killed rollout (`KubePodCrashLooping` waits 15 minutes)       | `AIOpsContainerRestarting`, `AIOpsContainerOOMKilled`, unit-tested                                      | here                         |
+| 10  | The teardown's wait for the load balancers printed `LoadBalancerNotFound`                              | the tags read one load balancer at a time                                                               | template (#42)               |
+| 11  | `leftovers.sh` listed the upstream template's GitHub variables                                         | every `gh` call names the repository                                                                    | template (#42)               |
+
+**Not fixed, on purpose:** the 30-minute window still reaches back into an earlier incident's changes and logs when
+two incidents come close; #4 and #5 take the edge off it. How far back to look, and how the rules weigh a change that
+is not the newest, are tuning questions for a real project's recorded incidents, not for three runs on a demo.
+
+**What the test was not:** a measurement. Two recorded incidents (kept locally, not in git) say the loop works, not
+how good the diagnosis is. That comes with the first project built on this template, with its own recordings, dev
+and holdout.

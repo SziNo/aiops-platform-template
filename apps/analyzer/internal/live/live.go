@@ -50,7 +50,7 @@ type Result struct {
 	Incident   string              `json:"incident"`
 	From       time.Time           `json:"from"`
 	To         time.Time           `json:"to"`
-	Method     string              `json:"method"`             // rules or model
+	Method     string              `json:"method"`             // who gave the diagnosis: rules or model (rules after a fallback)
 	Fallback   string              `json:"fallback,omitempty"` // why the model's answer was not used
 	Warnings   []string            `json:"warnings,omitempty"` // sources that failed
 	Collected  map[string]int      `json:"collected"`          // how much of each kind was found
@@ -74,8 +74,9 @@ type Live struct {
 
 	mu      sync.Mutex
 	pending map[string]*pending
-	results []Result    // the newest last
-	calls   []time.Time // the model calls of the last hour
+	seen    map[string]time.Time // the alerts already analyzed (fingerprint + start), and when: see Notify
+	results []Result             // the newest last
+	calls   []time.Time          // the model calls of the last hour
 
 	running sync.Mutex   // one analysis at a time: the sources and the model are not hammered
 	done    func(Result) // called after each analysis (the tests wait on it)
@@ -86,28 +87,45 @@ func New(cfg Config, src Source, log *slog.Logger) *Live {
 	if cfg.Keep < 1 {
 		cfg.Keep = 1
 	}
-	return &Live{cfg: cfg, src: src, log: log, now: time.Now, pending: map[string]*pending{}}
+	return &Live{cfg: cfg, src: src, log: log, now: time.Now, pending: map[string]*pending{}, seen: map[string]time.Time{}}
 }
 
-// Notify takes a notification (webhook.Handler's hook). A firing group starts, or joins, a wait of cfg.Settle;
-// a resolved one is only logged by the webhook. It never blocks.
+// seenFor is how long an analyzed alert is remembered: longer than any incident, shorter than a day of alerts.
+const seenFor = 6 * time.Hour
+
+// Notify takes a notification (webhook.Handler's hook). Only the group's NEW firing alerts count: those not analyzed
+// before (an alert is its fingerprint and its start: one that resolves and fires again is new). They start, or join,
+// a wait of cfg.Settle. A group whose alerts were all analyzed already (Alertmanager re-sends a group while it
+// fires) starts nothing. It never blocks.
+//
+// Why only the new ones (the live test, P7): an incident that begins while an earlier one's alerts still fire comes
+// in the same group. With the old alerts in it, the window was anchored on the OLD first alert, and the new cause
+// (a deploy minutes later) looked like it came after the incident had started.
 func (l *Live) Notify(r webhook.Received) {
-	var firing []model.Alert
-	for _, a := range r.Alerts {
-		if a.ResolvedAt == nil {
-			firing = append(firing, a)
-		}
-	}
-	if len(firing) == 0 {
-		return
-	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if p, ok := l.pending[r.GroupKey]; ok {
-		p.alerts = firing // Alertmanager sends the whole group every time: the newest list is the full one
+	now := l.now()
+	for key, at := range l.seen {
+		if now.Sub(at) > seenFor {
+			delete(l.seen, key)
+		}
+	}
+	var fresh []model.Alert
+	for _, a := range r.Alerts {
+		if a.ResolvedAt == nil {
+			if _, done := l.seen[seenKey(a)]; !done {
+				fresh = append(fresh, a)
+			}
+		}
+	}
+	if len(fresh) == 0 {
 		return
 	}
-	p := &pending{alerts: firing}
+	if p, ok := l.pending[r.GroupKey]; ok {
+		p.alerts = fresh // Alertmanager sends the whole group every time: the newest list is the full one
+		return
+	}
+	p := &pending{alerts: fresh}
 	p.timer = time.AfterFunc(l.cfg.Settle, func() { l.analyze(r.GroupKey) })
 	l.pending[r.GroupKey] = p
 }
@@ -116,6 +134,11 @@ func (l *Live) analyze(groupKey string) {
 	l.mu.Lock()
 	p := l.pending[groupKey]
 	delete(l.pending, groupKey)
+	if p != nil {
+		for _, a := range p.alerts {
+			l.seen[seenKey(a)] = l.now()
+		}
+	}
 	l.mu.Unlock()
 	if p == nil {
 		return
@@ -138,6 +161,9 @@ func (l *Live) analyze(groupKey string) {
 	if l.cfg.Model != nil && l.takeCall(now) {
 		mr := pipeline.WithModel(ctx, inc, l.cfg.Model, l.cfg.Limits)
 		res.Method, res.Fallback, res.Tokens, res.Diagnosis = "model", mr.Fallback, mr.Usage, mr.Diagnosis
+		if mr.Fallback != "" {
+			res.Method = "rules" // the model was asked, but its answer was not used (the reason is in Fallback)
+		}
 	} else {
 		res.Diagnosis = pipeline.Rules(inc).Diagnosis
 		if l.cfg.Model != nil {
@@ -176,6 +202,8 @@ func (l *Live) takeCall(now time.Time) bool {
 	l.calls = append(l.calls, now)
 	return true
 }
+
+func seenKey(a model.Alert) string { return a.ID + "@" + a.FiredAt.UTC().Format(time.RFC3339) }
 
 // window: from Lookback before the first alert to now, in the namespaces and services the alerts name.
 func window(groupKey string, alerts []model.Alert, now time.Time, lookback time.Duration) collect.Window {
@@ -216,7 +244,7 @@ func (l *Live) logResult(r Result) {
 	if len(r.Warnings) > 0 {
 		attrs = append(attrs, "warnings", r.Warnings)
 	}
-	if r.Method == "model" {
+	if r.Tokens.InputTokens > 0 {
 		cost := (float64(r.Tokens.InputTokens)*l.cfg.PriceIn + float64(r.Tokens.OutputTokens)*l.cfg.PriceOut) / 1e6
 		attrs = append(attrs, "tokens_in", r.Tokens.InputTokens, "tokens_out", r.Tokens.OutputTokens, "usd", cost)
 	}
