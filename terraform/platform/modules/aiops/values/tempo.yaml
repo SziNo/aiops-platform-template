@@ -8,9 +8,9 @@ tempo:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { memory: 1Gi }
 
-  # Only OTLP: Beyla and the OpenTelemetry SDKs speak it. The chart also opens four Jaeger ports by default.
+  # OTLP is what Beyla and the OpenTelemetry SDKs speak. The chart's Jaeger receivers stay: its Service template
+  # reads them (removing them fails the install, live test P7), and an unused port costs nothing.
   receivers:
-    jaeger: null
     otlp:
       protocols:
         grpc:
