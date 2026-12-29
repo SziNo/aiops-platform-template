@@ -5,8 +5,9 @@ An **AIOps layer on an Amazon EKS platform**: when an alert fires, an analyzer g
 cause, **citing the evidence for every claim**. It only reads; it never changes anything in the cluster. Any
 application that follows a short contract is analyzed, with no code written for it.
 
-> **Status:** in progress. Phase P1, the design: [docs/aiops/design.md](docs/aiops/design.md). Nothing here is built
-> or tested live yet beyond the platform underneath, which is.
+> **Status:** done, tested live once (2026-12-29, [the checklist](docs/aiops/live-test.md), the results in
+> [docs/aiops/notes.md](docs/aiops/notes.md), "Phase 7"): every part works end to end on a real cluster, and what the
+> test found is fixed. The measurement and the tuning come with the first real project built on this template.
 
 ## Built on
 
@@ -23,7 +24,7 @@ repository is a clone of it with the whole history: the template is its `upstrea
 The platform's learning material (the guides, the notes, the permissions guide) is kept under [docs/](docs/README.md);
 the AIOps guides are added beside them, in [docs/guides/aiops](docs/guides/aiops/01-the-analyzer.md).
 
-## How it works (planned)
+## How it works
 
 | Step                  | What                                                                                                               |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -42,7 +43,7 @@ anything; one call per incident, with a budget. The details and the decisions:
 
 - **Have an application's incidents analyzed:** deploy it as a folder under `k8s/apps/<app>/`. The platform collects
   its logs, traces it with zero-code instrumentation, derives its request rate, errors and latency, discovers who calls
-  whom, alerts on it in general terms _(P4a: done)_, and watches Kubernetes and Argo CD for what changed _(planned, P4b-P5)_. JSON
+  whom, alerts on it in general terms, and watches Kubernetes and Argo CD for what changed. JSON
   logs, the OpenTelemetry SDK, the app's own alerts and runbooks are optional extras that make the diagnosis better.
 - **Measure how well it is analyzed (optional, a quality check):** provide incidents with known causes (a snapshot
   and a `truth.json` each, in the platform's formats), and run `replay` and `score`. This works today.
@@ -56,8 +57,9 @@ Examples to copy: [examples/incidents](examples/incidents).
 - **Offline, every change:** incident snapshots with known causes, in the platform's own formats. The analyzer replays
   them, and the platform's scorer compares its answers with the truth. The bar: a naive diagnosis, scored the same way;
   the holdout set is scored once, at the end.
-- **Live, at the end:** generic example workloads on a real cluster (an app with OpenTelemetry and fault endpoints, a
-  load, Kubernetes-level faults), each with its expected cause, then torn down the same day.
+- **Live:** an example workload on a real cluster (three small services calling each other, a steady load), broken
+  on purpose by app-independent fault scenarios that record each incident and write its truth, then torn down the same
+  day ([the checklist](docs/aiops/live-test.md)).
 
 ## Phases
 
@@ -67,12 +69,12 @@ Examples to copy: [examples/incidents](examples/incidents).
 | P1    | the design                                                                                                    | done                                         |
 | P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                             | done (to be tuned on a recorded collection)  |
 | P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks                   | done (to be scored on a recorded collection) |
-| P4a   | the telemetry: Tempo and its metrics-generator, Beyla (eBPF), the general alerts, `enable_aiops`              | done (to be tried live in P7)                |
-| P4b   | the analyzer in the cluster: its webhook, Deployment, read-only rights, Bedrock role, the Alertmanager route  | done (to be tried live in P7)                |
-| P5a   | the live analysis: the collectors (Prometheus, Loki, Tempo, Kubernetes, Argo CD), a diagnosis per alert group | done (to be tried live in P7)                |
-| P5b   | the `record` mode (a live snapshot saved in the platform's format), the AIOps dashboard in Grafana            | done (to be tried live in P7)                |
-| P6    | app-independent fault scenarios that write the truth themselves, the example workload under `k8s/examples`    | done (to be tried live in P7)                |
-| P7    | a short live run on the example workload ([the checklist](docs/aiops/live-test.md)): the loop works; done     |                                              |
+| P4a   | the telemetry: Tempo and its metrics-generator, Beyla (eBPF), the general alerts, `enable_aiops`              | done, tried live                             |
+| P4b   | the analyzer in the cluster: its webhook, Deployment, read-only rights, Bedrock role, the Alertmanager route  | done, tried live                             |
+| P5a   | the live analysis: the collectors (Prometheus, Loki, Tempo, Kubernetes, Argo CD), a diagnosis per alert group | done, tried live                             |
+| P5b   | the `record` mode (a live snapshot saved in the platform's format), the AIOps dashboard in Grafana            | done, tried live                             |
+| P6    | app-independent fault scenarios that write the truth themselves, the example workload under `k8s/examples`    | done, tried live                             |
+| P7    | a short live run on the example workload ([the checklist](docs/aiops/live-test.md)): the loop works; done     | done (2026-12-29), the findings fixed        |
 
 ## Projects built on this platform
 

@@ -40,7 +40,10 @@ func (c *Collector) logs(ctx context.Context, w Window) ([]model.LogLine, error)
 	q.Set("start", strconv.FormatInt(w.From.UnixNano(), 10))
 	q.Set("end", strconv.FormatInt(w.To.UnixNano(), 10))
 	q.Set("limit", strconv.Itoa(c.Limits.Logs))
-	q.Set("direction", "forward")
+	// The NEWEST lines when there are more than the limit (they are sorted back into time order below). Forward
+	// kept the oldest ones: in the live test (P7) an earlier incident's 1000 lines filled the limit, and the new
+	// cause's errors were not in the snapshot at all.
+	q.Set("direction", "backward")
 	var a lokiAnswer
 	if err := getJSON(ctx, c.HTTP, c.Sources.Loki+"/loki/api/v1/query_range?"+q.Encode(), nil, &a); err != nil {
 		return nil, err

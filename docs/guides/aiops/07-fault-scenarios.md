@@ -51,6 +51,9 @@ sequenceDiagram
 | `oom`             | the memory limit lowered (32Mi by default) | `bad_configuration` (a lower limit, then OOM kills)    |
 | `dependency-down` | scaled to 0                                | `unavailable`, `restart` or `scale_out`                |
 
+**Before it breaks anything, the script waits until no general alert fires** (at most 15 minutes): a new incident on
+top of a firing one would join its alert group (the live test, P7).
+
 Every change goes through a ReplicaSet (except the scaling), so the analyzer sees it as a deploy with what changed:
 the image tag, or `configuration`. Putting it back is `kubectl rollout undo` (the analyzer sees a rollback), or the
 old replica count. If the script stops early, it puts the Deployment back on exit.
@@ -82,9 +85,11 @@ On a live cluster: [docs/aiops/live-test.md](../../aiops/live-test.md), sections
 
 ## When it fails
 
-| Symptom                                       | Cause, fix                                                                                                    |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `no diagnosis within 900s`                    | no alert fired: too little traffic (the load pod?), or `for_duration` long; DIAGNOSIS_TIMEOUT=1500 waits more |
-| the scenario picked up an unrelated diagnosis | another alert group was diagnosed meanwhile: the newest diagnosis is taken; run scenarios on a quiet cluster  |
-| `oom` does not kill                           | the app uses less memory than the limit: a smaller limit (`oom <ns> <deploy> 16Mi`)                           |
-| `aiops-demo.sh up` waits for ever             | the image is not pushed (`demo-image.yml` on main), or no app node yet: `kubectl -n aiops-demo get events`    |
+| Symptom                                       | Cause, fix                                                                                                         |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `no diagnosis within 900s`                    | no alert fired: too little traffic (the load pod?), or `for_duration` long; DIAGNOSIS_TIMEOUT=1500 waits more      |
+| the scenario picked up an unrelated diagnosis | another alert group was diagnosed meanwhile: the newest diagnosis is taken; run scenarios on a quiet cluster       |
+| `oom` does not kill                           | the app uses less memory than the limit: a smaller limit (`oom <ns> <deploy> 16Mi`)                                |
+| `oom` kills, but no diagnosis                 | before P7's fix there was no fast alert for it (`AIOpsContainerOOMKilled` now): check it fires (Grafana, Alerting) |
+| `still firing ... waiting` for minutes        | an earlier incident's alerts resolve slowly (the 5-minute rate window): it goes on by itself                       |
+| `aiops-demo.sh up` waits for ever             | the image is not pushed (`demo-image.yml` on main), or no app node yet: `kubectl -n aiops-demo get events`         |

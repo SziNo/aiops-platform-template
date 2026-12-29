@@ -16,7 +16,14 @@ Every command runs from the repository root, in **WSL**. Tick each box; write do
   ```bash
   echo "ghcr.io/szino/aiops-platform-template/analyzer:$(git log -1 --format=%H origin/main -- apps/analyzer .github/workflows/analyzer-image.yml)"
   echo "ghcr.io/szino/aiops-platform-template/demo:$(git log -1 --format=%H origin/main -- apps/demo .github/workflows/demo-image.yml)"
-  docker manifest inspect <each of the two> > /dev/null && echo public      # no login needed: the packages are public
+  # public, no login: GHCR's anonymous token, then the manifest (HTTP 200)
+  for name in analyzer demo; do
+    sha=$(git log -1 --format=%H origin/main -- apps/$name .github/workflows/$name-image.yml)
+    token=$(curl -fsS "https://ghcr.io/token?scope=repository:szino/aiops-platform-template/$name:pull" | jq -r .token)
+    curl -s -o /dev/null -w "$name: %{http_code}\n" -H "Authorization: Bearer $token" \
+      -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json" \
+      "https://ghcr.io/v2/szino/aiops-platform-template/$name/manifests/$sha"
+  done
   ```
 - [ ] AWS: logged in with your profile (`aws sts get-caller-identity`), Amazon Nova enabled in the region (it is: the
       cost guardian uses it).
@@ -34,7 +41,8 @@ Every command runs from the repository root, in **WSL**. Tick each box; write do
 
 ## 1. Build (about 25 minutes)
 
-- [ ] `./scripts/apply-all.sh`: read each plan, approve it. Note the time it started: ________
+- [ ] `./scripts/apply-all.sh`: read each plan, approve it (a fresh build: `0 to change, 0 to destroy`). Answer
+      its GitHub CI question with **N**: the test needs no CI access to AWS. Note the time it started: ________
 - [ ] `./scripts/smoke-test.sh`: the template's own checks pass.
 
 ## 2. The AIOps layer is there
@@ -58,7 +66,8 @@ Every command runs from the repository root, in **WSL**. Tick each box; write do
 
 ## 4. The scenarios (about 10 minutes each)
 
-Each one breaks a Deployment, waits for the diagnosis, puts it back, and records the incident with its truth.
+Each one waits until no general alert fires, breaks a Deployment, waits for the diagnosis, puts it back, and records
+the incident with its truth.
 
 - [ ] `./scripts/aiops-scenario.sh bad-config aiops-demo cart FAULT_ERROR_RATE=0.5`
   - truth: cart, bad_configuration · diagnosis: ________ · method: ________

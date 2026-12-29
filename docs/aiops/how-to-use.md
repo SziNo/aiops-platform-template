@@ -11,8 +11,8 @@ Two things a project can do with it, and they are independent:
 > model). The telemetry is in the platform (P4a: traces with no change in the app, the metrics made from them, the
 > general alerts), and so is the live analysis (P4b-P5a: every Alertmanager notification becomes a diagnosis, from
 > the metrics, logs, traces and changes around it), each one recorded as a snapshot and shown on the AIOps dashboard
-> (P5b); the fault scenarios record incidents with a known cause (P6). None of it is tried on a live cluster yet:
-> that is phase P7 ([the checklist](live-test.md)).
+> (P5b); the fault scenarios record incidents with a known cause (P6). All of it was tried on a live cluster once
+> (P7, [the checklist](live-test.md)); the measurement and the tuning come with a real project.
 
 ## 1. Have its incidents analyzed
 
@@ -93,7 +93,7 @@ The formats, field by field: [formats.md](formats.md). Two working examples to c
 | Source                                                                                                                         | Good for                                                     |
 | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
 | hand-written snapshots, like the examples                                                                                      | checking that the files are read; not a real measurement     |
-| faults injected on purpose, while the live analyzer records what the platform saw (the scenarios: _planned, P6_)               | a real measurement: you know the cause because you caused it |
+| faults injected on purpose: `./scripts/aiops-scenario.sh` breaks a Deployment, records the incident and writes its truth       | a real measurement: you know the cause because you caused it |
 | real incidents, recorded by the live analyzer (`./scripts/aiops-snapshot.sh get <id>`), the truth written after the postmortem | the most honest test: incidents nobody planned               |
 
 ### Running it

@@ -71,12 +71,17 @@ and later the analyzer:
 | `aiops:service_error_ratio:rate5m` | the share of them                              |
 | `aiops:service_latency_p95:5m`     | the 95th percentile of the latency             |
 
-| Alert                | Fires when (the tfvars defaults), for 5 minutes                                                                      |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `AIOpsServiceErrors` | more than 5 % of the requests fail                                                                                   |
-| `AIOpsServiceSlow`   | p95 above 0.5 s AND twice the service's own last hour (looked at 10 minutes back); with no past yet, the floor alone |
+| Alert                      | Fires when (the tfvars defaults), for 5 minutes                                                                      |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `AIOpsServiceErrors`       | more than 5 % of the requests fail                                                                                   |
+| `AIOpsServiceSlow`         | p95 above 0.5 s AND twice the service's own last hour (looked at 10 minutes back); with no past yet, the floor alone |
+| `AIOpsContainerRestarting` | a container restarted at least twice in 10 minutes (kube-state-metrics; the container's name is the alert's service) |
+| `AIOpsContainerOOMKilled`  | a container was killed for memory and restarted in the last 10 minutes                                               |
 
-Both need at least 0.1 request per second: one failure out of three requests is no incident. Errors use a fixed share
+The two request alerts need at least 0.1 request per second: one failure out of three requests is no incident. The
+two container alerts were added after the live test (P7): a bad rollout often hurts no user at first (the old pod
+keeps serving while the new one crash-loops), so the request alerts stay quiet, and kube-prometheus-stack's own
+`KubePodCrashLooping` waits 15 minutes. Errors use a fixed share
 (5 % failing is bad for any service); latency also compares the service with itself, because a report endpoint that
 always takes a second would fire all day against a fixed number.
 

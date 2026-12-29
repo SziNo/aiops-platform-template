@@ -305,3 +305,37 @@ first service that alerted would be wrong; the analyzer has to follow the failed
 logs that name the downstream) to the service that is missing.
 
 </details>
+
+## 10. What the live test taught
+
+**10.1** The first diagnosis of the live test was right, scored 100, and was shown as "by the model". Why was that
+a problem?
+
+<details><summary>Answer</summary>
+
+The model had not answered: the pod had no AWS credentials, the call failed, and the rules' diagnosis stood. A right
+answer with the wrong label hides a broken part: here, that Bedrock was unreachable. Now `method` says who answered,
+and the dashboard shows the fallback's reason.
+
+</details>
+
+**10.2** The second incident began while the first one's alerts still fired. Why did that mislead the analyzer, and
+what does it do now?
+
+<details><summary>Answer</summary>
+
+Both came in the same alert group, so the "first alert" was the old one; the new cause, a deploy minutes later,
+looked like it came after the incident had started, and the log limit was filled by the old incident's lines. Now
+only the group's new alerts start an analysis and anchor its window, and Loki returns the newest lines.
+
+</details>
+
+**10.3** In the oom scenario nobody's request failed, yet it is an incident. Why, and how is it caught now?
+
+<details><summary>Answer</summary>
+
+The new pod crash-looped while the old one kept serving: a rollout stuck halfway. The next node replacement or
+deploy would turn it into an outage. Request-based alerts cannot see it, so two container alerts do: restarts and OOM
+kills, within minutes.
+
+</details>
