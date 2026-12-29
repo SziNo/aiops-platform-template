@@ -9,6 +9,16 @@ application that follows a short contract is analyzed, with no code written for 
 > [docs/aiops/notes.md](docs/aiops/notes.md), "Phase 7"): every part works end to end on a real cluster, and what the
 > test found is fixed. The measurement and the tuning come with the first real project built on this template.
 
+## Projects built from this template
+
+| Project                                                                   | What it does on the platform                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Status      |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| [dishpatch-cloud-native](https://github.com/SziNo/dishpatch-cloud-native) | **The platform's first real application, and where the analyzer is measured and tuned.** Food ordering and delivery for a city: several .NET 10 services (the API with live tracking over SignalR, a simulated payment provider, kitchen and dispatch workers), a Vue frontend, PostgreSQL (RDS), Valkey, SQS queues with dead letters, Cognito sign-in, deployed by GitOps. OpenTelemetry in every service, one trace per order, faults that can be switched on from configuration, and a catalog of incidents with their causes and runbooks. On it: the platform's traces and alerts side by side with the app's own, incidents recorded with the platform's fault scenarios and the app's own faults, a dev collection for tuning, the holdout from elsewhere, and every platform fix made in this template first and merged back | in progress |
+
+A project is a clone of this repository with its whole history, this template as its `upstream`: the platform's
+fixes reach it with `git merge upstream/main`. Each project keeps its own story in `docs/project-notes.md` and its
+check questions in `docs/project-questions.md`; the platform's material stays as it comes.
+
 ## Built on
 
 The cluster, Karpenter, the Gateway, Prometheus, Loki, Grafana, Argo CD, the CI and the lifecycle scripts come from
@@ -75,11 +85,6 @@ Examples to copy: [examples/incidents](examples/incidents).
 | P5b   | the `record` mode (a live snapshot saved in the platform's format), the AIOps dashboard in Grafana            | done, tried live                             |
 | P6    | app-independent fault scenarios that write the truth themselves, the example workload under `k8s/examples`    | done, tried live                             |
 | P7    | a short live run on the example workload ([the checklist](docs/aiops/live-test.md)): the loop works; done     | done (2026-12-29), the findings fixed        |
-
-## Projects built on this platform
-
-None yet. The first one comes after P7: a separate repository with its own
-plan, made from this one the way the earlier projects were made from the template.
 
 ## Repository structure
 
