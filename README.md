@@ -5,15 +5,21 @@ An **AIOps layer on an Amazon EKS platform**: when an alert fires, an analyzer g
 cause, **citing the evidence for every claim**. It only reads; it never changes anything in the cluster. Any
 application that follows a short contract is analyzed, with no code written for it.
 
-> **Status:** done, tested live once (2026-12-29, [the checklist](docs/aiops/live-test.md), the results in
-> [docs/aiops/notes.md](docs/aiops/notes.md), "Phase 7"): every part works end to end on a real cluster, and what the
-> test found is fixed. The measurement and the tuning come with the first real project built on this template.
+> **Status:** done, measured and tuned on a real application. Dishpatch, the first project built on it, recorded
+> fifteen incidents with known causes in two live sessions (2026-12-30 and 31). After four rounds of tuning the right
+> service comes first in all fifteen and the right kind of problem in thirteen; on the eight that ran live without
+> having been seen by the tuning, the score went from 44 to 81 out of 100 (a naive guess gets 39). How:
+> [docs/guides/aiops/09-tuning-on-real-incidents.md](docs/guides/aiops/09-tuning-on-real-incidents.md).
+
+**New to this? Start with [docs/guides/aiops/00-start-here.md](docs/guides/aiops/00-start-here.md):** what AIOps is,
+what happens step by step when something breaks, what is in which folder, why there is a Go program here, where the
+AI sits, and the words used everywhere.
 
 ## Projects built from this template
 
-| Project                                                                   | What it does on the platform                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Status      |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| [dishpatch-cloud-native](https://github.com/SziNo/dishpatch-cloud-native) | **The platform's first real application, and where the analyzer is measured and tuned.** Food ordering and delivery for a city: several .NET 10 services (the API with live tracking over SignalR, a simulated payment provider, kitchen and dispatch workers), a Vue frontend, PostgreSQL (RDS), Valkey, SQS queues with dead letters, Cognito sign-in, deployed by GitOps. OpenTelemetry in every service, one trace per order, faults that can be switched on from configuration, and a catalog of incidents with their causes and runbooks. On it: the platform's traces and alerts side by side with the app's own, incidents recorded with the platform's fault scenarios and the app's own faults, a dev collection for tuning, the holdout from elsewhere, and every platform fix made in this template first and merged back | in progress |
+| Project                                                                   | What it does on the platform                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Status                                   |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| [dishpatch-cloud-native](https://github.com/SziNo/dishpatch-cloud-native) | **The platform's first real application, and where the analyzer is measured and tuned.** Food ordering and delivery for a city: several .NET 10 services (the API with live tracking over SignalR, a simulated payment provider, kitchen and dispatch workers), a Vue frontend, PostgreSQL (RDS), Valkey, SQS queues with dead letters, Cognito sign-in, deployed by GitOps. OpenTelemetry in every service, one trace per order, faults that can be switched on from configuration, and a catalog of incidents with their causes and runbooks. On it: the platform's traces and alerts side by side with the app's own, incidents recorded with the platform's fault scenarios and the app's own faults, a dev collection for tuning, the holdout from elsewhere, and every platform fix made in this template first and merged back | measured and tuned: 15 incidents, 81/100 |
 
 A project is a clone of this repository with its whole history, this template as its `upstream`: the platform's
 fixes reach it with `git merge upstream/main`. Each project keeps its own story in `docs/project-notes.md` and its
@@ -47,6 +53,20 @@ Logs are treated as data, never as instructions; secrets, e-mail addresses and I
 anything; one call per incident, with a budget. The details and the decisions:
 [docs/aiops/design.md](docs/aiops/design.md).
 
+**What is what.** The analyzer is a small program of our own in Go (`apps/analyzer`): the one part of this template
+that has to think, so it is code, not configuration. Go because it is the language of Kubernetes and of every tool
+it talks to, and it builds one small binary. **The AI is in one place only**, `apps/analyzer/internal/llm`: one call
+per incident, after the rules have ranked the services; any other Bedrock model is a setting
+(`aiops.bedrock_model_id`), a model outside AWS one more file
+([guide 02, "Another model"](docs/guides/aiops/02-the-model-step.md#another-model)). Every tool used, why, and the
+alternatives: [guide 08](docs/guides/aiops/08-tools-and-alternatives.md).
+
+**In production.** A diagnosis arrives about a minute after the first alert of an incident, on the Grafana dashboard
+"AIOps: alerts and diagnoses" (and `./scripts/aiops-snapshot.sh diagnoses`). **Nobody is notified yet:** Alertmanager
+sends the alerts only to the analyzer, the analyzer writes only to Grafana. For a team on call, add a second
+Alertmanager receiver (e-mail, Slack, SNS) and the diagnosis in the same message: [guide 00, "What happens when
+something breaks"](docs/guides/aiops/00-start-here.md#what-happens-when-something-breaks-in-production).
+
 ## How to use it
 
 **The application gives as little as possible, the platform does as much as it can.** Two independent uses:
@@ -68,12 +88,14 @@ The platform's own cases (an outside server down during an apply, a half-made He
 at git) are in the README of [eks-platform-template](https://github.com/SziNo/eks-platform-template#when-something-goes-wrong):
 none of them is a bug in this code. The AIOps layer's own:
 
-| Symptom                                                                        | Likely cause                                                                                             | Fix                                                                                                  |
-| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| an incident is blamed on one you caused a few minutes earlier                  | the earlier one is still in the analyzer's evidence window (`aiops.analyzer_lookback`, 10 minutes)       | keep tested incidents further apart than the window, counted from when the last alert resolved       |
-| a diagnosis with no fault on: `memory_leak` or `unavailable` of Beyla, Alloy   | Karpenter emptied a node ("Evicted pod: Empty"): the eviction and node alerts fired, nothing was broken  | not an incident; look at `kubectl get events -A --field-selector reason=Evicted` before you count it |
-| a diagnosis names Tempo, or one has no traces (`warnings`: connection refused) | Tempo was OOMKilled under load                                                                           | `aiops.tempo_memory_limit` (2Gi by default; raise it for longer or heavier load)                     |
-| no diagnosis at all                                                            | no alert fired, the webhook token, or the model's hourly budget is used up (then the rules answer alone) | Grafana, Alerting; `kubectl -n aiops logs deploy/analyzer`; `./scripts/aiops-snapshot.sh diagnoses`  |
+| Symptom                                                                         | Likely cause                                                                                             | Fix                                                                                                    |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| an incident is blamed on one you caused a few minutes earlier                   | the earlier one is still in the analyzer's evidence window (`aiops.analyzer_lookback`, 10 minutes)       | keep tested incidents further apart than the window, counted from when the last alert resolved         |
+| a diagnosis with no fault on: `memory_leak` or `unavailable` of Beyla, Alloy    | Karpenter emptied a node ("Evicted pod: Empty"): the eviction and node alerts fired, nothing was broken  | not an incident; look at `kubectl get events -A --field-selector reason=Evicted` before you count it   |
+| a diagnosis names Tempo, or one has no traces (`warnings`: connection refused)  | Tempo was OOMKilled under load                                                                           | `aiops.tempo_memory_limit` (2Gi by default; raise it for longer or heavier load)                       |
+| no diagnosis at all                                                             | no alert fired, the webhook token, or the model's hourly budget is used up (then the rules answer alone) | Grafana, Alerting; `kubectl -n aiops logs deploy/analyzer`; `./scripts/aiops-snapshot.sh diagnoses`    |
+| a diagnosis names Beyla (`memory_leak`) during a build, before any app incident | Beyla was OOMKilled while Karpenter filled fresh nodes with many pods at once (limit 512Mi)              | a platform event, not the app's; if it repeats, raise Beyla's memory limit in `values/beyla.yaml`      |
+| alerts keep firing after a tested fault was switched off                        | its effects stay: leaked memory until the pods restart, poisoned messages in a dead-letter queue         | do what a person would: restart the service; purge the dead-letter queue; then the next test can start |
 
 ## The twelve factors
 
@@ -105,31 +127,32 @@ to keep (`scripts/aiops-snapshot.sh`), and the offline tools (`replay`, `score`)
 ## How it is tested
 
 - **Offline, every change:** incident snapshots with known causes, in the platform's own formats. The analyzer replays
-  them, and the platform's scorer compares its answers with the truth. The bar: a naive diagnosis, scored the same way;
-  the holdout set is scored once, at the end.
+  them, and the platform's scorer compares its answers with the truth. The bar: a naive diagnosis, scored the same way.
+  Dishpatch's fifteen recordings are the measured set ([guide 09](docs/guides/aiops/09-tuning-on-real-incidents.md)).
 - **Live:** an example workload on a real cluster (three small services calling each other, a steady load), broken
   on purpose by app-independent fault scenarios that record each incident and write its truth, then torn down the same
   day ([the checklist](docs/aiops/live-test.md)).
 
 ## Phases
 
-| Phase | What                                                                                                          | Status                                       |
-| ----- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| P0    | the repository (the upstream link), this README, the docs, the Go frame and its CI                            | done                                         |
-| P1    | the design                                                                                                    | done                                         |
-| P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                             | done (to be tuned on a recorded collection)  |
-| P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks                   | done (to be scored on a recorded collection) |
-| P4a   | the telemetry: Tempo and its metrics-generator, Beyla (eBPF), the general alerts, `enable_aiops`              | done, tried live                             |
-| P4b   | the analyzer in the cluster: its webhook, Deployment, read-only rights, Bedrock role, the Alertmanager route  | done, tried live                             |
-| P5a   | the live analysis: the collectors (Prometheus, Loki, Tempo, Kubernetes, Argo CD), a diagnosis per alert group | done, tried live                             |
-| P5b   | the `record` mode (a live snapshot saved in the platform's format), the AIOps dashboard in Grafana            | done, tried live                             |
-| P6    | app-independent fault scenarios that write the truth themselves, the example workload under `k8s/examples`    | done, tried live                             |
-| P7    | a short live run on the example workload ([the checklist](docs/aiops/live-test.md)): the loop works; done     | done (2026-12-29), the findings fixed        |
+| Phase | What                                                                                                          | Status                                        |
+| ----- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| P0    | the repository (the upstream link), this README, the docs, the Go frame and its CI                            | done                                          |
+| P1    | the design                                                                                                    | done                                          |
+| P2    | the formats, the snapshot reader, the scorer; steps 1-3, `replay`                                             | done (to be tuned on a recorded collection)   |
+| P3    | the model step: Nova, the JSON shape, evidence ids, redaction, limits, the injection checks                   | done (to be scored on a recorded collection)  |
+| P4a   | the telemetry: Tempo and its metrics-generator, Beyla (eBPF), the general alerts, `enable_aiops`              | done, tried live                              |
+| P4b   | the analyzer in the cluster: its webhook, Deployment, read-only rights, Bedrock role, the Alertmanager route  | done, tried live                              |
+| P5a   | the live analysis: the collectors (Prometheus, Loki, Tempo, Kubernetes, Argo CD), a diagnosis per alert group | done, tried live                              |
+| P5b   | the `record` mode (a live snapshot saved in the platform's format), the AIOps dashboard in Grafana            | done, tried live                              |
+| P6    | app-independent fault scenarios that write the truth themselves, the example workload under `k8s/examples`    | done, tried live                              |
+| P7    | a short live run on the example workload ([the checklist](docs/aiops/live-test.md)): the loop works; done     | done (2026-12-29), the findings fixed         |
+| P8    | measured and tuned on a real application's fifteen incidents (Dishpatch), four rounds                         | done (2026-12-31): 44 → 81 on the unseen ones |
 
 ## Repository structure
 
 ```text
-apps/analyzer/      the analyzer (Go): the pipeline, replay and score, later the webhook and the collectors
+apps/analyzer/      the analyzer (Go): the pipeline, the model step, the collectors, the webhook, replay and score
 examples/incidents/ example snapshots with their truth, in the platform's formats (a made-up shop)
 docs/aiops/         this project: how to use it, the design, the file formats, the notes, the check questions
 terraform/          the platform's roots, from the template (P4 adds the AIOps parts)
