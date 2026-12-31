@@ -160,6 +160,23 @@ When the platform is clear, the rest of the md widens it to real projects:
 | 15     | a checklist and a glossary: use it to test yourself on every word                |
 | 16     | a shared AWS account: what is common, how to keep yours apart                    |
 
+## Stage 7: the AIOps layer (this template)
+
+This template adds an AIOps layer to the platform: traces, general alerts, and an analyzer that turns an alert into a
+diagnosis. Learn it after the platform, at least after Stages 1 to 3 and observability (topic 9).
+
+| Read                                                                                               | What you get                                                        |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| [guides/aiops/00-start-here.md](guides/aiops/00-start-here.md)                                     | what AIOps is, what happens when something breaks, what is where    |
+| [guides/aiops/10-one-incident-start-to-finish.md](guides/aiops/10-one-incident-start-to-finish.md) | one incident by hand, then by the analyzer, every point explained   |
+| [guides/aiops/01](guides/aiops/01-the-analyzer.md) to [07](guides/aiops/07-fault-scenarios.md)     | each part with its code: rules, model, traces, the live service     |
+| [guides/aiops/08-tools-and-alternatives.md](guides/aiops/08-tools-and-alternatives.md)             | every tool, why it was chosen, what else could do it                |
+| [guides/aiops/09-tuning-on-real-incidents.md](guides/aiops/09-tuning-on-real-incidents.md)         | how it was measured and tuned on fifteen real incidents (Dishpatch) |
+| [aiops/notes.md](aiops/notes.md), [aiops/questions.md](aiops/questions.md)                         | the decisions and their alternatives; questions to check yourself   |
+
+**Check yourself:** run guide 10's "Change it and see" table yourself, then explain, without looking, why removing
+the deploy history costs more points than removing the traces.
+
 ## Before an interview
 
 - Answer all the questions of [check-questions.md](guides/questions/check-questions.md) out loud, without opening
